@@ -85,6 +85,44 @@
     "input": "i1:18;6@sp-1005.2,1004.1,1005.2",
     "canonical": "i1:18;6@sp-1004.1,1005.2",
     "variant": "i1:18;6@sp-1004.1,1005.2",
-    "sku": "18;6"
+    "sku": "18;6",
+    "sku_omissions": ["spells"]
+  },
+  {
+    "id": "war-paint-zero",
+    "input": "i1:0015000;15;w1;pk0",
+    "canonical": "i1:15000;15;pk0;w1",
+    "variant": "i1:15000;15;pk0;w1",
+    "sku": "15000;15;w1;pk0",
+    "sku_omissions": []
+  },
+  {
+    "id": "unusual-painted-locked",
+    "input": "i1:378;5;nt;u13@pt-6061,6060;p-5052",
+    "canonical": "i1:378;5;u13;nt@p-5052;pt-6060,6061",
+    "variant": "i1:378;5;u13@p-5052;pt-6060,6061",
+    "sku": "378;5;u13;untradable;p5052",
+    "sku_omissions": ["strange_parts"]
+  },
+  {
+    "id": "fabricator-quantity-and-condition",
+    "input": "i1:20003;6;od-6526;td-205;kt-3;oq-6@ri-x~6~2~2,18~6~1~0;ut-1;ur-0;q-2;ks-3;ke-2005",
+    "canonical": "i1:20003;6;kt-3;td-205;od-6526;oq-6@ks-3;ke-2005;ur-0;ut-1;ri-18~6~1~0,x~6~2~2;q-2",
+    "variant": "i1:20003;6;kt-3;td-205;od-6526;oq-6@ks-3;ke-2005;ri-18~6~1~0,x~6~2~2",
+    "sku": "20003;6;kt-3;ks-3;ke-2005;td-205;od-6526;oq-6",
+    "sku_omissions": ["uses_remaining", "uses_total", "recipe_inputs", "quantity"]
+  },
+  {
+    "id": "crate-uint32-boundary",
+    "input": "i1:5022;6;c4294967295",
+    "canonical": "i1:5022;6;c4294967295",
+    "variant": "i1:5022;6;c4294967295",
+    "sku": "5022;6;c4294967295",
+    "sku_omissions": []
+  },
+  {
+    "id": "crate-overflow",
+    "input": "i1:5022;6;c4294967296",
+    "error": "KeyParseError"
   }
 ]

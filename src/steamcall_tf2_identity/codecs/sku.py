@@ -16,6 +16,15 @@ class SKUProjection:
     omitted_fields: tuple[str, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class SKUParseResult:
+    """Decoded SKU and the limits of its representation."""
+
+    item: Item
+    unknown_traits: tuple[str, ...]
+    ignored_token_count: int
+
+
 class SKU:
     @staticmethod
     def _coerce_item(value: Item | Mapping[str, Any]) -> Item:
@@ -77,10 +86,40 @@ class SKU:
 
     @classmethod
     def from_string(cls, sku: str, *, strict: bool = True) -> Item:
+        return cls._parse(sku, strict=strict)
+
+    @staticmethod
+    def _parse(sku: str, *, strict: bool, ignored: list[None] | None = None) -> Item:
         try:
-            return read(sku, sku=True, strict=strict)
+            return read(sku, sku=True, strict=strict, ignored=ignored)
+        except ParseError:
+            raise
         except (ValueError, TypeError) as exc:
             raise ParseError(str(exc)) from exc
+
+    @classmethod
+    def parse_result(cls, sku: str, *, strict: bool = True) -> SKUParseResult:
+        """Report traits outside SKU and the number of skipped compatibility tokens."""
+        ignored: list[None] = []
+        item = cls._parse(sku, strict=strict, ignored=ignored)
+        unknown: tuple[str, ...] = (
+            "spells",
+            "strange_parts",
+            "uses_remaining",
+            "uses_total",
+            "recipe_inputs",
+            "quantity",
+            "asset_id",
+            "original_id",
+            "level",
+            "custom_name",
+            "custom_description",
+        )
+        if item.extra.craft_number is None:
+            unknown += ("craft_number",)
+        if item.core.elevated_quality is None:
+            unknown += ("elevated_quality",)
+        return SKUParseResult(item, unknown, len(ignored))
 
     @classmethod
     def project(cls, item: Item, *, include_nonstandard: bool = False) -> SKUProjection:

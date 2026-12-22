@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0rc2
+
+- Reject rounded identifiers, malformed scalar GC attributes, duplicate modeled fields and
+  conflicting unusual effects. Keep explicit zero values and prefer integer API evidence.
+- Preserve the GC recipe requirement independently of fulfillment. Reject multiple recipe outputs.
+- Require schema mappings for recognized effects, paint, parts, spells and named ingredients.
+  Require an explicit alias for ambiguous item names. Resolve decorated names through the schema
+  lookup protocol.
+- Validate snapshot shapes, aliases, numbers and duplicate JSON members. Add SKU parse diagnostics
+  and document the evidence boundary of each profile.
+- Add property tests, portable vectors, synthetic benchmarks and Node 24 CI pins.
+- Preserve canonical encodings of supported i1 wire inputs. Re-evaluate derived source records
+  affected by the stricter parsers before using them for aggregation.
+
 ## 1.0.0rc1
 
 - Define the 1.x API, i1 and tf2_variant@1 compatibility boundaries.

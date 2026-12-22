@@ -19,6 +19,12 @@ accepts unordered tokens and leading zeroes. The writer emits minimal decimal va
 the order below. An absent optional numeric field is null. A zero value is retained unless
 a specific default is defined below.
 
+The template's core and extra rules expand to the literal prefixes in the following tables.
+Repeated-field lists contain one to 128 entries separated by ASCII commas. A core flag appears
+as its literal token. Scalar payloads are unsigned integers unless a field defines a narrower
+range. The length limit includes the three-character `i1:` prefix. A present token always has
+a nonempty payload when its grammar calls for one.
+
 | Core tokens, in order | Meaning |
 | --- | --- |
 | `uN`, `a` | Unusual effect, Australium |
@@ -45,12 +51,19 @@ belongs to the exact-instance comparison helper. Do not feed that composite to `
 
 ## Profiles
 
-`to_base_key()` keeps just the core. `to_full_key()` includes the extras.
-`tf2_variant@1` preserves all core properties except tradability and keeps paint, sheen,
-killstreaker, spells, parts and recipe inputs. Quantity, uses and craft number stay on the
-original item. Legacy `pricing` and `listing` presets drop extras and retain tradability.
-`to_match_key()` defaults to legacy pricing. Prefer explicit profiles in new code.
-Model defaults in a projection cannot reconstruct unobserved evidence.
+| API or profile | Fields beyond definition and other retained core properties |
+| --- | --- |
+| `to_base_key()`, `pricing`, `listing` | All core fields, including tradability |
+| `to_full_key()` | All core fields and all represented extras |
+| `tf2_variant@1` | Core without tradability, plus paint, sheen, killstreaker, spells, parts and recipe requirements |
+| `bot_match` | All core fields, paint, sheen, killstreaker and craft numbers at most 100 |
+| `full_trade` | All core fields and extras except lot quantity |
+| `exact_instance` | `full_trade` fields plus a required local `#a-` asset suffix |
+
+`to_match_key()` defaults to legacy pricing. Store a profile name and revision explicitly.
+Projection equality means equality of the represented fields under that policy. Check scope,
+source coverage, eligibility, quantity and time before making a trading or aggregation decision.
+See the [attribute matrix](attributes.md) for fields that require separate evidence.
 
 The package version controls Python API compatibility. Wire changes need a new prefix.
 Attribute selection changes need a new named profile. Keep older vectors and test both readers

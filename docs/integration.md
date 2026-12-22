@@ -27,6 +27,30 @@ td-N festive cN od-N oq-N` separated by semicolons after defindex and quality.
 on output. A round trip cannot restore omitted data. `SKU.project` lists omitted non-metadata
 fields by comparing the result with a decoded SKU.
 
+```python
+from steamcall_tf2_identity import SKU
+
+decoded = SKU.parse_result("205;11;kt-3")
+assert "spells" in decoded.unknown_traits
+assert decoded.ignored_token_count == 0
+```
+
+`unknown_traits` describes fields outside the decoded SKU representation. Track the producer's
+actual field coverage separately, including optional SKU fields a producer may leave out.
+
+## Public interfaces
+
+| Interface | Use |
+| --- | --- |
+| `ItemCore`, `ItemExtra`, `ItemMeta`, `Item` | Immutable values, construction and projection |
+| `RecipeInput`, `SpellRef` | Typed components with deterministic ordering |
+| `ItemDraft` | Mutable assembly of source adapters |
+| `Keys`, `SKU` | Wire encoding, decoding and loss reports |
+| `MatchPolicy`, `normalize_item` | Explicit field selection. See [profiles](iik-v1.md#profiles) |
+| `NameFormatter` | Human-readable names using schema labels. Use keys for round trips |
+| `MarketHashNameParser`, `DisplayNameParser` | Best-effort recognition. Read `parse_result` for unknown traits |
+| `MemorySchemaProvider`, `CompositeSchemaProvider`, `NullSchemaProvider` | Offline lookups, ordered fallback and an empty provider |
+
 ## Reuse a schema
 
 Use `MemorySchemaProvider` for an application-supplied catalog or
@@ -37,25 +61,46 @@ not fetch a schema. Keep legacy source-specific clients and credentials in your 
 ```python
 from steamcall_tf2_identity import MemorySchemaProvider, SchemaItem, SteamInventoryParser
 
-schema = MemorySchemaProvider(schema_items={18: SchemaItem(defindex=18, item_name="Rocket Launcher")})
+schema = MemorySchemaProvider(
+    schema_items={18: SchemaItem(defindex=18, item_name="Rocket Launcher")}
+)
 parser = SteamInventoryParser(schema)
-assert list(parser.iter_items({"success": 1, "assets": [], "descriptions": []})) == []
+page = {
+    "success": 1,
+    "assets": [{"appid": 440, "contextid": "2", "assetid": "1", "classid": "9", "instanceid": "0"}],
+    "descriptions": [{"appid": 440, "classid": "9", "instanceid": "0", "name": "Rocket Launcher"}],
+}
+assert [item.to_full_key() for item in parser.iter_items(page)] == ["i1:18;6"]
 ```
 
 `SteamInventoryParser.iter_items` joins one supplied page by class and instance. It raises
-`KeyError` on a missing description and `ValueError` on conflicting descriptions, an unsuccessful
-response or another game. Validate the complete page before committing any yielded result.
+`KeyError` on a missing description in the low-level iterator and `ParseError` for conflicting
+descriptions, duplicate assets in a context, an unsuccessful response or another game.
+The `parse_item` entry point reports malformed inputs via `ParseError`.
+Validate the complete page before committing any yielded result.
 Pagination, transport retries, timestamps and owner scopes belong to the caller.
 `BptfParser`, `EconParser`, `TF2GCParser` and `TF2APIParser` accept their own source-specific
-records through `parse_item`. Validate source shape before use. Missing schema lookups or
-unrecognized text may leave traits unobserved. These compatibility adapters cannot establish
-field completeness.
+records through `parse_item`. Validate source shape before use. `SchemaLookupError` is a
+specialized `ParseError` for recognized traits or names that require an unambiguous schema
+mapping. Retry those records after reviewing the schema revision. Quarantine malformed or
+unsupported records and track unresolved trait counts. Handle errors by class and avoid logging
+supplier payloads. Treat parser output as partial until the source contract proves completeness.
+
+Validate a schema snapshot before sharing a provider across threads. Treat provider dictionaries
+as read-only after construction. A changed schema should produce a fresh provider and parser.
+The versioned snapshot format has a 64 MiB file limit, rejects malformed or duplicated JSON
+members and retains a caller-supplied schema timestamp.
 
 ## Repeated reads and upgrades
 
 `Keys.iter_parse` caches up to 256 short keys per iterator. Set `cache_size=0` for unique inputs,
 maximum 4096. Keys longer than 512 characters bypass caching. The first invalid key stops the
 iterator. Call `Keys.parse` per row if you need individual error handling.
+
+Run `python benchmarks/codec.py` against an installed candidate to measure the cost of
+validation and cache reuse. It compares unique, repeated, eviction and mixed streams, and
+measures decorated name lookup and inventory joins against a synthetic schema.
+Reported p95 values are across batch means. Benchmark your own admissible key and source mix.
 
 When upgrading from a permissive integration, count rejected rows by reason before switching.
 Explicitly handle signed placeholders, zero quantities, duplicate tokens and string booleans.

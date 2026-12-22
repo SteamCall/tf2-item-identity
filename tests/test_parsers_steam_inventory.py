@@ -271,6 +271,14 @@ def test_steam_inventory_parser_parses_halloween_spell_suffix(sample_schema) -> 
 def test_steam_inventory_parser_parses_fabricator_output_meta_and_uses(sample_schema) -> None:
     sample_schema.schema_items[609] = SchemaItem(defindex=609, item_name="Scottish Handshake")
     sample_schema.defindexes_by_name["scottish handshake"] = 609
+    sample_schema.defindexes_by_name.update(
+        {
+            "battle-worn robot money furnace": 70001,
+            "battle-worn robot kb-808": 70002,
+            "pristine robot currency digester": 70003,
+            "pristine robot brainstorm bulb": 70004,
+        }
+    )
 
     parser = SteamInventoryParser(sample_schema)
     raw = {
@@ -331,11 +339,11 @@ def test_steam_inventory_parser_parses_fabricator_output_meta_and_uses(sample_sc
     assert item.extra.killstreaker_id == 2002
     assert item.extra.uses_remaining == 1
     assert item.extra.recipe_inputs == (
-        RecipeInput(defindex=None, quality=6, quantity=1, killstreak_tier=None),
-        RecipeInput(defindex=None, quality=6, quantity=2, killstreak_tier=None),
+        RecipeInput(defindex=70004, quality=6, quantity=1, killstreak_tier=None),
+        RecipeInput(defindex=70003, quality=6, quantity=2, killstreak_tier=None),
         RecipeInput(defindex=None, quality=6, quantity=2, killstreak_tier=2),
-        RecipeInput(defindex=None, quality=6, quantity=6, killstreak_tier=None),
-        RecipeInput(defindex=None, quality=6, quantity=10, killstreak_tier=None),
+        RecipeInput(defindex=70002, quality=6, quantity=6, killstreak_tier=None),
+        RecipeInput(defindex=70001, quality=6, quantity=10, killstreak_tier=None),
     )
 
 
@@ -344,6 +352,14 @@ def test_steam_inventory_parser_parses_specialized_fabricator_sheen_only_meta(
 ) -> None:
     sample_schema.schema_items[30667] = SchemaItem(defindex=30667, item_name="Batsaber")
     sample_schema.defindexes_by_name["batsaber"] = 30667
+    sample_schema.defindexes_by_name.update(
+        {
+            "battle-worn robot taunt processor": 70005,
+            "battle-worn robot money furnace": 70001,
+            "battle-worn robot kb-808": 70002,
+            "reinforced robot bomb stabilizer": 70006,
+        }
+    )
 
     parser = SteamInventoryParser(sample_schema)
     raw = {

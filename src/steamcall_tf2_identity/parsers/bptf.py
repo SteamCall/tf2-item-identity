@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any, TypedDict
 
+from steamcall_tf2_identity.errors import ParseError
 from steamcall_tf2_identity.model.draft import ItemDraft
 from steamcall_tf2_identity.model.item import Item
 from steamcall_tf2_identity.parsers.base import BaseParser
@@ -64,7 +65,7 @@ class BptfParser(BaseParser[BptfItem, ItemDraft, None]):
 
     def extract(self, raw: BptfItem) -> ItemDraft:
         if raw.get("appid", 440) != 440:
-            raise ValueError(f"Item is not from TF2: {raw.get('appid')}")
+            raise ParseError("Expected TF2 item")
         recipe = raw.get("recipe") or {}
         target = recipe.get("targetItem") or {}
         target_source = target.get("_source") or {}
@@ -74,8 +75,8 @@ class BptfParser(BaseParser[BptfItem, ItemDraft, None]):
             asset_id=raw.get("id") or None,
             original_id=raw.get("originalId") or None,
             level=raw.get("level"),
-            defindex=int(raw["defindex"]),
-            quality=int(raw["quality"]["id"]),
+            defindex=parse_amount(raw["defindex"], field="defindex"),
+            quality=parse_amount(raw["quality"]["id"], field="quality"),
             elevated_quality=_id(raw.get("elevatedQuality")),
             craftable=parse_flag(raw.get("craftable", False)),
             tradable=parse_flag(raw.get("tradable", False)),
@@ -84,7 +85,7 @@ class BptfParser(BaseParser[BptfItem, ItemDraft, None]):
             effect_id=_id(raw.get("particle")),
             wear=_id(raw.get("wearTier")),
             paint_id=_id(raw.get("paint")),
-            killstreak_tier=int(raw.get("killstreakTier", 0)),
+            killstreak_tier=parse_amount(raw.get("killstreakTier", 0), field="killstreak tier"),
             sheen_id=_id(raw.get("sheen")),
             killstreaker_id=_id(raw.get("killstreaker")),
             paintkit_id=_id(raw.get("texture")),
@@ -97,7 +98,7 @@ class BptfParser(BaseParser[BptfItem, ItemDraft, None]):
             source="bptf",
         )
         draft.strange_parts = [
-            int(part["killEater"]["item"]["defindex"])
+            parse_amount(part["killEater"]["item"]["defindex"], field="Strange Part")
             for part in strange_parts
             if part.get("killEater")
         ]
@@ -106,11 +107,12 @@ class BptfParser(BaseParser[BptfItem, ItemDraft, None]):
         )
         if recipe.get("inputItems"):
             draft.recipe_inputs = list(parse_recipe_inputs(recipe["inputItems"], self.schema))
-        if draft.killstreak_tier == 0:
-            if draft.killstreaker_id is not None:
-                draft.killstreak_tier = 3
-            elif draft.sheen_id is not None:
-                draft.killstreak_tier = 2
+        minimum_tier = (
+            3 if draft.killstreaker_id is not None else 2 if draft.sheen_id is not None else 0
+        )
+        if "killstreakTier" in raw and draft.killstreak_tier < minimum_tier:
+            raise ParseError("Conflicting killstreak tier and attributes")
+        draft.killstreak_tier = max(minimum_tier, draft.killstreak_tier)
         return draft
 
     def parse(self, extracted: ItemDraft, context: None = None) -> Item:

@@ -55,16 +55,18 @@ from steamcall_tf2_identity.providers import (
     load_memory_provider_snapshot_file,
 )
 
-from .codecs.sku import SKUProjection
-from .errors import KeyParseError, ParseError, TF2ItemsError
+from .codecs.sku import SKUParseResult, SKUProjection
+from .errors import KeyParseError, ParseError, SchemaLookupError, TF2ItemsError
 from .policies import VARIANT_V1
 
 __all__ = [
     "VARIANT_V1",
     "SKUProjection",
+    "SKUParseResult",
     "ParseError",
     "KeyParseError",
     "TF2ItemsError",
+    "SchemaLookupError",
     "BOT_MATCH",
     "BptfParser",
     "CompositeSchemaProvider",

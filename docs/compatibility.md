@@ -48,5 +48,25 @@ else:
    the prior dependency pin and regenerate derived keys from stored, permitted inputs.
    A lossy SKU cannot restore the original record.
 
+## Revalidate rc1 parser output
+
+For `1.0.0rc2`, keep the stored i1 wire text and its original profile version. Replay
+affected source records with the same schema where possible and compare old and new results:
+
+- Fractional identifiers, malformed binary values and conflicting duplicate source evidence
+  now raise `ParseError`. Input type checks include source integers, flags and snapshots.
+- Ambiguous names, unmapped named ingredients and recognized but unmapped effects, paint, parts
+  and spells raise `SchemaLookupError` in the relevant adapter. Populate explicit aliases and
+  item mappings from reviewed schema evidence. Preserve actual wildcard inputs.
+- GC counts store total required amounts. A partially or fully fulfilled recipe previously
+  emitted remaining counts or omitted the fulfilled ingredient. Replay GC records from raw
+  evidence for affected items. Never infer the original requirement from an old key alone.
+- The parser can now recover a craft number from the corresponding TF2 attribute.
+  Recipe tier zero remains distinct from an unspecified tier when supplied explicitly.
+
+For affected records, compare both new and old keys per source and schema revision.
+Quarantine unresolved one-to-many mappings and rebuild derived indexes after reviewing the
+split or merge. Preserve old observations and their original semantics during rollout.
+
 Before stable release, require green supported-Python CI, verified distribution contents,
 no unexplained differences in consumer replay, and a maintainer review of the public surface.

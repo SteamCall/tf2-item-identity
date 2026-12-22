@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from steamcall_tf2_identity.enums import QUALITY_IDS_BY_NAME, QUALITY_NAMES
+from steamcall_tf2_identity.errors import SchemaLookupError
 from steamcall_tf2_identity.model.item import SpellRef
 from steamcall_tf2_identity.providers.base import ItemsGameItem, NullSchemaProvider, SchemaItem
 
@@ -11,8 +12,19 @@ def _normalize_name(name: str) -> str:
     return " ".join(name.strip().lower().split())
 
 
+def _normalize_mapping[V](mapping: dict[str, V]) -> dict[str, V]:
+    result: dict[str, V] = {}
+    for name, value in mapping.items():
+        normalized = _normalize_name(name)
+        if not normalized or (normalized in result and result[normalized] != value):
+            raise SchemaLookupError("Empty name or conflicting normalized schema aliases")
+        result[normalized] = value
+    return result
+
+
 @dataclass(slots=True)
 class MemorySchemaProvider(NullSchemaProvider):
+    _ambiguous_names: frozenset[str] = field(init=False, repr=False)
     items_game_items: dict[int, ItemsGameItem] = field(default_factory=dict)
     defindexes_by_name: dict[str, int] = field(default_factory=dict)
     qualities_by_name: dict[str, int] = field(default_factory=dict)
@@ -39,36 +51,28 @@ class MemorySchemaProvider(NullSchemaProvider):
             self.qualities_by_name = QUALITY_IDS_BY_NAME.copy()
         if not self.qualities_by_id:
             self.qualities_by_id = {int(key): value for key, value in QUALITY_NAMES.items()}
-        if self.schema_items and not self.defindexes_by_name:
-            self.defindexes_by_name = {
-                _normalize_name(item.item_name): item.defindex
-                for item in self.schema_items.values()
-            }
+        names: dict[str, int] = {}
+        ambiguous: set[str] = set()
+        for definition, item in self.schema_items.items():
+            if definition != item.defindex:
+                raise SchemaLookupError("Schema item key and definition disagree")
+            name = _normalize_name(item.item_name)
+            if name in names and names[name] != definition:
+                ambiguous.add(name)
+            names[name] = definition
+        self._ambiguous_names = frozenset(ambiguous)
         self.defindexes_by_name = {
-            _normalize_name(name): value for name, value in self.defindexes_by_name.items()
-        }
-        self.effects_by_name = {
-            _normalize_name(name): value for name, value in self.effects_by_name.items()
-        }
-        self.paintkits_by_name = {
-            _normalize_name(name): value for name, value in self.paintkits_by_name.items()
-        }
-        self.spells_by_name = {
-            _normalize_name(name): value for name, value in self.spells_by_name.items()
-        }
-        self.strange_parts_by_score_type = {
-            _normalize_name(name): value for name, value in self.strange_parts_by_score_type.items()
-        }
-        self.sheens_by_name = {
-            _normalize_name(name): value for name, value in self.sheens_by_name.items()
-        }
-        self.killstreakers_by_name = {
-            _normalize_name(name): value for name, value in self.killstreakers_by_name.items()
-        }
-        self.paints_by_name = {
-            _normalize_name(name): value for name, value in self.paints_by_name.items()
-        }
-        self.paints_by_color = {key.lower(): value for key, value in self.paints_by_color.items()}
+            name: definition for name, definition in names.items() if name and name not in ambiguous
+        } | _normalize_mapping(self.defindexes_by_name)
+        self.qualities_by_name = _normalize_mapping(self.qualities_by_name)
+        self.effects_by_name = _normalize_mapping(self.effects_by_name)
+        self.paintkits_by_name = _normalize_mapping(self.paintkits_by_name)
+        self.spells_by_name = _normalize_mapping(self.spells_by_name)
+        self.strange_parts_by_score_type = _normalize_mapping(self.strange_parts_by_score_type)
+        self.sheens_by_name = _normalize_mapping(self.sheens_by_name)
+        self.killstreakers_by_name = _normalize_mapping(self.killstreakers_by_name)
+        self.paints_by_name = _normalize_mapping(self.paints_by_name)
+        self.paints_by_color = _normalize_mapping(self.paints_by_color)
 
     def get_schema_item_by_defindex(self, defindex: int) -> SchemaItem | None:
         return self.schema_items.get(defindex)
@@ -81,8 +85,13 @@ class MemorySchemaProvider(NullSchemaProvider):
         direct = self.defindexes_by_name.get(normalized)
         if direct is not None:
             return direct
+        if normalized in self._ambiguous_names:
+            raise SchemaLookupError("Ambiguous item name requires an explicit schema alias")
         if normalized.startswith("the "):
-            return self.defindexes_by_name.get(normalized[4:])
+            bare = normalized[4:]
+            if bare in self._ambiguous_names and bare not in self.defindexes_by_name:
+                raise SchemaLookupError("Ambiguous item name requires an explicit schema alias")
+            return self.defindexes_by_name.get(bare)
         return None
 
     def get_quality_by_name(self, name: str) -> int | None:

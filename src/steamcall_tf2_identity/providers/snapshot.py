@@ -1,14 +1,44 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from steamcall_tf2_identity._validation import parse_amount, parse_flag
+from steamcall_tf2_identity.errors import ParseError
 from steamcall_tf2_identity.model.item import SpellRef
 from steamcall_tf2_identity.providers.base import ItemsGameAttribute, ItemsGameItem, SchemaItem
 from steamcall_tf2_identity.providers.memory import MemorySchemaProvider
 
 SNAPSHOT_VERSION = 1
+_MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024
+
+
+def _object(raw: object) -> dict[str, Any]:
+    if not isinstance(raw, dict) or any(not isinstance(key, str) for key in raw):
+        raise ParseError("Expected a schema object with string keys")
+    return raw
+
+
+def _text(raw: object) -> str:
+    if not isinstance(raw, str):
+        raise ParseError("Expected schema text")
+    return raw
+
+
+def _map[K, V](
+    raw: object,
+    key_type: Callable[[object], K],
+    value_type: Callable[[Any], V],
+) -> dict[K, V]:
+    result: dict[K, V] = {}
+    for key, value in _object(raw).items():
+        converted = key_type(key)
+        if converted in result:
+            raise ParseError("Repeated schema dictionary key")
+        result[converted] = value_type(value)
+    return result
 
 
 def _schema_item_to_dict(item: SchemaItem) -> dict[str, Any]:
@@ -21,11 +51,12 @@ def _schema_item_to_dict(item: SchemaItem) -> dict[str, Any]:
 
 
 def _schema_item_from_dict(raw: dict[str, Any]) -> SchemaItem:
+    raw = _object(raw)
     return SchemaItem(
-        defindex=int(raw["defindex"]),
-        item_name=str(raw["item_name"]),
-        proper_name=bool(raw.get("proper_name", False)),
-        item_quality=int(raw.get("item_quality", 6)),
+        defindex=parse_amount(raw.get("defindex"), field="schema definition"),
+        item_name=_text(raw.get("item_name")),
+        proper_name=parse_flag(raw.get("proper_name", False)),
+        item_quality=parse_amount(raw.get("item_quality", 6), field="schema quality"),
     )
 
 
@@ -48,30 +79,24 @@ def _items_game_item_to_dict(item: ItemsGameItem) -> dict[str, Any]:
 
 
 def _items_game_item_from_dict(raw: dict[str, Any]) -> ItemsGameItem:
-    attributes = raw.get("attributes")
-    parsed_attributes = None
-    if isinstance(attributes, dict):
-        parsed_attributes = {
-            str(key): ItemsGameAttribute(
-                attribute_class=str(value.get("attribute_class", "")),
-                value=str(value.get("value", "")),
-            )
-            for key, value in attributes.items()
-            if isinstance(value, dict)
-        }
+    raw = _object(raw)
+
+    def attribute(value: object) -> ItemsGameAttribute:
+        entry = _object(value)
+        return ItemsGameAttribute(
+            attribute_class=_text(entry.get("attribute_class", "")),
+            value=_text(entry.get("value", "")),
+        )
+
+    def optional_map[V](key: str, convert: Callable[[Any], V]) -> dict[str, V] | None:
+        value = raw.get(key)
+        return None if value is None else _map(value, _text, convert)
+
     return ItemsGameItem(
-        name=str(raw.get("name", "")),
-        capabilities=(
-            {str(key): str(value) for key, value in raw.get("capabilities", {}).items()}
-            if isinstance(raw.get("capabilities"), dict)
-            else None
-        ),
-        static_attrs=(
-            {str(key): str(value) for key, value in raw.get("static_attrs", {}).items()}
-            if isinstance(raw.get("static_attrs"), dict)
-            else None
-        ),
-        attributes=parsed_attributes,
+        name=_text(raw.get("name", "")),
+        capabilities=optional_map("capabilities", _text),
+        static_attrs=optional_map("static_attrs", _text),
+        attributes=optional_map("attributes", attribute),
     )
 
 
@@ -83,7 +108,10 @@ def _spell_to_dict(spell: SpellRef) -> dict[str, int]:
 
 
 def _spell_from_dict(raw: dict[str, Any]) -> SpellRef:
-    return SpellRef(defindex=int(raw["defindex"]), value=int(raw["value"]))
+    raw = _object(raw)
+    return SpellRef(
+        defindex=parse_amount(raw.get("defindex")), value=parse_amount(raw.get("value"))
+    )
 
 
 def build_memory_provider_snapshot(
@@ -142,87 +170,56 @@ def build_memory_provider_snapshot(
 def load_memory_provider_from_snapshot(
     snapshot: dict[str, Any],
 ) -> tuple[MemorySchemaProvider, int | None]:
-    version = snapshot.get("version")
-    if (
-        isinstance(version, bool)
-        or not isinstance(version, (int, str))
-        or int(version) != SNAPSHOT_VERSION
-    ):
-        raise ValueError(f"Unsupported memory provider snapshot version: {version!r}")
+    snapshot = _object(snapshot)
+    if parse_amount(snapshot.get("version"), field="snapshot version") != SNAPSHOT_VERSION:
+        raise ParseError("Unsupported memory provider snapshot version")
+    spell_names: dict[tuple[int, int], str] = {}
+    raw_spell_names = snapshot.get("spell_names_by_id", [])
+    if not isinstance(raw_spell_names, list):
+        raise ParseError("Expected spell names list")
+    for value in raw_spell_names:
+        entry = _object(value)
+        spell = _spell_from_dict(entry)
+        key = (spell.defindex, spell.value)
+        if key in spell_names:
+            raise ParseError("Repeated schema spell")
+        spell_names[key] = _text(entry.get("name"))
 
     provider = MemorySchemaProvider(
-        schema_items={
-            int(defindex): _schema_item_from_dict(value)
-            for defindex, value in snapshot.get("schema_items", {}).items()
-        },
-        items_game_items={
-            int(defindex): _items_game_item_from_dict(value)
-            for defindex, value in snapshot.get("items_game_items", {}).items()
-        },
-        defindexes_by_name={
-            str(key): int(value) for key, value in snapshot.get("defindexes_by_name", {}).items()
-        },
-        qualities_by_name={
-            str(key): int(value) for key, value in snapshot.get("qualities_by_name", {}).items()
-        },
-        qualities_by_id={
-            int(key): str(value) for key, value in snapshot.get("qualities_by_id", {}).items()
-        },
-        effects_by_name={
-            str(key): int(value) for key, value in snapshot.get("effects_by_name", {}).items()
-        },
-        effects_by_id={
-            int(key): str(value) for key, value in snapshot.get("effects_by_id", {}).items()
-        },
-        paintkits_by_name={
-            str(key): int(value) for key, value in snapshot.get("paintkits_by_name", {}).items()
-        },
-        paintkits_by_id={
-            int(key): str(value) for key, value in snapshot.get("paintkits_by_id", {}).items()
-        },
-        spells_by_name={
-            str(key): _spell_from_dict(value)
-            for key, value in snapshot.get("spells_by_name", {}).items()
-        },
-        spell_names_by_id={
-            (int(value["defindex"]), int(value["value"])): str(value["name"])
-            for value in snapshot.get("spell_names_by_id", [])
-        },
-        strange_parts_by_score_type={
-            str(key): int(value)
-            for key, value in snapshot.get("strange_parts_by_score_type", {}).items()
-        },
-        strange_parts_by_id={
-            int(key): int(value) for key, value in snapshot.get("strange_parts_by_id", {}).items()
-        },
-        strange_part_names_by_id={
-            int(key): str(value)
-            for key, value in snapshot.get("strange_part_names_by_id", {}).items()
-        },
-        sheens_by_name={
-            str(key): int(value) for key, value in snapshot.get("sheens_by_name", {}).items()
-        },
-        sheens_by_id={
-            int(key): str(value) for key, value in snapshot.get("sheens_by_id", {}).items()
-        },
-        killstreakers_by_name={
-            str(key): int(value) for key, value in snapshot.get("killstreakers_by_name", {}).items()
-        },
-        killstreakers_by_id={
-            int(key): str(value) for key, value in snapshot.get("killstreakers_by_id", {}).items()
-        },
-        paints_by_name={
-            str(key): int(value) for key, value in snapshot.get("paints_by_name", {}).items()
-        },
-        paints_by_id={
-            int(key): str(value) for key, value in snapshot.get("paints_by_id", {}).items()
-        },
-        paints_by_color={
-            str(key): int(value) for key, value in snapshot.get("paints_by_color", {}).items()
-        },
+        schema_items=_map(snapshot.get("schema_items", {}), parse_amount, _schema_item_from_dict),
+        items_game_items=_map(
+            snapshot.get("items_game_items", {}), parse_amount, _items_game_item_from_dict
+        ),
+        defindexes_by_name=_map(snapshot.get("defindexes_by_name", {}), _text, parse_amount),
+        qualities_by_name=_map(snapshot.get("qualities_by_name", {}), _text, parse_amount),
+        qualities_by_id=_map(snapshot.get("qualities_by_id", {}), parse_amount, _text),
+        effects_by_name=_map(snapshot.get("effects_by_name", {}), _text, parse_amount),
+        effects_by_id=_map(snapshot.get("effects_by_id", {}), parse_amount, _text),
+        paintkits_by_name=_map(snapshot.get("paintkits_by_name", {}), _text, parse_amount),
+        paintkits_by_id=_map(snapshot.get("paintkits_by_id", {}), parse_amount, _text),
+        sheens_by_name=_map(snapshot.get("sheens_by_name", {}), _text, parse_amount),
+        sheens_by_id=_map(snapshot.get("sheens_by_id", {}), parse_amount, _text),
+        killstreakers_by_name=_map(snapshot.get("killstreakers_by_name", {}), _text, parse_amount),
+        killstreakers_by_id=_map(snapshot.get("killstreakers_by_id", {}), parse_amount, _text),
+        paints_by_name=_map(snapshot.get("paints_by_name", {}), _text, parse_amount),
+        paints_by_id=_map(snapshot.get("paints_by_id", {}), parse_amount, _text),
+        spells_by_name=_map(snapshot.get("spells_by_name", {}), _text, _spell_from_dict),
+        strange_parts_by_score_type=_map(
+            snapshot.get("strange_parts_by_score_type", {}), _text, parse_amount
+        ),
+        strange_parts_by_id=_map(
+            snapshot.get("strange_parts_by_id", {}), parse_amount, parse_amount
+        ),
+        strange_part_names_by_id=_map(
+            snapshot.get("strange_part_names_by_id", {}), parse_amount, _text
+        ),
+        paints_by_color=_map(snapshot.get("paints_by_color", {}), _text, parse_amount),
+        spell_names_by_id=spell_names,
     )
     schema_time = snapshot.get("schema_time")
-    return provider, int(schema_time) if schema_time is not None else None
+    return provider, parse_amount(
+        schema_time, field="schema time"
+    ) if schema_time is not None else None
 
 
 def dump_memory_provider_snapshot(
@@ -240,7 +237,25 @@ def dump_memory_provider_snapshot(
 def load_memory_provider_snapshot_file(
     source: str | Path,
 ) -> tuple[MemorySchemaProvider, int | None]:
-    payload = json.loads(Path(source).read_text(encoding="utf-8"))
-    if not isinstance(payload, dict):
-        raise ValueError("Memory provider snapshot must decode to an object")
-    return load_memory_provider_from_snapshot(payload)
+    def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ParseError("Repeated snapshot JSON key")
+        return result
+
+    def reject_constant(_: str) -> None:
+        raise ParseError("Non-finite snapshot number")
+
+    with Path(source).open("rb") as stream:
+        data = stream.read(_MAX_SNAPSHOT_BYTES + 1)
+    if len(data) > _MAX_SNAPSHOT_BYTES:
+        raise ParseError("Schema snapshot exceeds the size limit")
+    try:
+        payload = json.loads(
+            data.decode("utf-8"), object_pairs_hook=unique_object, parse_constant=reject_constant
+        )
+    except ParseError:
+        raise
+    except (ValueError, RecursionError):
+        raise ParseError("Invalid snapshot JSON") from None
+    return load_memory_provider_from_snapshot(_object(payload))

@@ -2,33 +2,29 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 
+from steamcall_tf2_identity._validation import parse_amount as parse_amount
+from steamcall_tf2_identity._validation import parse_flag as parse_flag
 from steamcall_tf2_identity.enums import KILLSTREAK_TIER_NAMES
+from steamcall_tf2_identity.errors import ParseError, SchemaLookupError
 from steamcall_tf2_identity.model.item import RecipeInput, SpellRef, _recipe_input_sort_key
 from steamcall_tf2_identity.providers.base import SchemaProvider
 
 KILLSTREAK_NAMES_TO_TIERS = {value: key for key, value in KILLSTREAK_TIER_NAMES.items()}
 
 
-def parse_amount(value: object) -> int:
-    if isinstance(value, str) and value.isascii() and value.isdecimal() and len(value) <= 10:
-        return int(value)
-    if type(value) is int:
-        return value
-    raise ValueError("Invalid amount")
-
-
-def parse_flag(value: object) -> bool:
-    if isinstance(value, int) and value in (0, 1):
-        return bool(value)
-    raise ValueError("Expected boolean or integer zero or one")
+def require_schema_id(value: int | None, trait: str) -> int:
+    if value is None:
+        raise SchemaLookupError(f"No schema mapping for observed {trait}")
+    return value
 
 
 def resolve_spell_names(names: Iterable[str], schema: SchemaProvider) -> tuple[SpellRef, ...]:
     result: list[SpellRef] = []
     for name in names:
         spell = schema.get_spell_by_name(name)
-        if spell is not None:
-            result.append(spell)
+        if spell is None:
+            raise SchemaLookupError("No schema mapping for observed spell")
+        result.append(spell)
     return tuple(result)
 
 
@@ -47,25 +43,26 @@ def parse_recipe_inputs(
 ) -> tuple[RecipeInput, ...]:
     result: list[RecipeInput] = []
     for raw_input in inputs:
-        name = str(raw_input["name"])
-        count = raw_input.get("quantity", 1)
-        if isinstance(count, bool) or not isinstance(count, (str, int)):
-            raise ValueError("Invalid ingredient count")
-        quantity = int(count)
+        name = raw_input.get("name")
+        if not isinstance(name, str) or not name.strip():
+            raise ParseError("Missing or invalid recipe input name")
+        quantity = parse_amount(raw_input.get("quantity", 1), field="ingredient count", minimum=1)
         quality_name = "Unique"
         if name.startswith("Unique "):
             name = name[7:]
         if name.startswith("Strange "):
             name = name[8:]
             quality_name = "Strange"
-        quality = schema.get_quality_by_name(quality_name) or 6
+        quality = require_schema_id(schema.get_quality_by_name(quality_name), "ingredient quality")
         killstreak_tier = None
         defindex = None
-        if name.endswith(" Killstreak Item"):
+        if name.endswith("Killstreak Item"):
             prefix = name[: -len(" Item")]
-            killstreak_tier = KILLSTREAK_NAMES_TO_TIERS.get(prefix)
+            killstreak_tier = require_schema_id(
+                KILLSTREAK_NAMES_TO_TIERS.get(prefix), "ingredient killstreak tier"
+            )
         else:
-            defindex = resolve_input_defindex(name, schema)
+            defindex = require_schema_id(resolve_input_defindex(name, schema), "ingredient")
         result.append(
             RecipeInput(
                 defindex=defindex,

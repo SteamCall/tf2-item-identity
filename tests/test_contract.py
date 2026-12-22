@@ -32,6 +32,8 @@ def test_vectors(case):
     assert item.to_variant_key() == case["variant"]
     assert item.to_match_key("tf2_variant@1") == case["variant"]
     assert item.to_sku() == case["sku"]
+    if "sku_omissions" in case:
+        assert SKU.project(item).omitted_fields == tuple(case["sku_omissions"])
 
 
 @pytest.mark.parametrize(
@@ -182,3 +184,13 @@ def test_batch_cache_is_local_and_preserves_input_order():
         list(Keys.iter_parse(keys, cache_size=4097))
     with pytest.raises(KeyParseError):
         list(Keys.iter_parse([*keys, "invalid"]))
+
+
+def test_batch_cache_eviction_and_long_key_bypass():
+    a = "i1:5021;6"
+    b = "i1:205;6"
+    long = "i1:205;6@ri-" + ",".join(["4294967295~6~1~0"] * 40)
+    first, repeated, _, evicted, one, two = Keys.iter_parse([a, a, b, a, long, long], cache_size=1)
+    assert first is repeated
+    assert first == evicted and first is not evicted
+    assert one == two and one is not two

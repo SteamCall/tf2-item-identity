@@ -76,7 +76,9 @@ def _spell(text: str) -> SpellRef:
     return SpellRef(_number(idx), _number(value))
 
 
-def read(text: str, *, sku: bool = False, strict: bool = True) -> Item:
+def read(
+    text: str, *, sku: bool = False, strict: bool = True, ignored: list[None] | None = None
+) -> Item:
     """Parse a key without its version prefix, or a complete SKU."""
     if not isinstance(text, str) or not text or len(text) > MAX_LENGTH or not text.isascii():
         raise ParseError("Expected bounded ASCII input")
@@ -113,6 +115,8 @@ def read(text: str, *, sku: bool = False, strict: bool = True) -> Item:
                 mapping = _SKU if sku else (_EXTRA if section else _BASE)
                 if match is None or match[1] not in mapping:
                     if sku and not strict and token:
+                        if ignored is not None:
+                            ignored.append(None)
                         continue
                     raise ParseError("Unsupported or malformed token")
                 field, value = mapping[match[1]], int(match[2])

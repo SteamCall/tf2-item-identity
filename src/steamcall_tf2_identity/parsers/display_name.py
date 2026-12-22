@@ -3,11 +3,11 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass
 
-from steamcall_tf2_identity.errors import ParseError
+from steamcall_tf2_identity.errors import ParseError, SchemaLookupError
 from steamcall_tf2_identity.model.draft import ItemDraft
 from steamcall_tf2_identity.model.item import Item
 from steamcall_tf2_identity.parsers.base import BaseParser
-from steamcall_tf2_identity.parsers.market_hash_name import MarketHashNameParser
+from steamcall_tf2_identity.parsers.market_hash_name import _UNKNOWN_TRAITS, MarketHashNameParser
 from steamcall_tf2_identity.providers.base import SchemaProvider
 
 _KILLSTREAK_KIT_DEFINDEX_BY_TIER = {
@@ -57,6 +57,8 @@ class DisplayNameParser(BaseParser[str, str, None]):
         for candidate in self._iter_candidates(normalized):
             try:
                 parsed = self.market_hash_parser.parse_result(candidate)
+            except SchemaLookupError:
+                raise
             except ParseError:
                 continue
 
@@ -81,7 +83,7 @@ class DisplayNameParser(BaseParser[str, str, None]):
         if parsed_kit is not None:
             return parsed_kit
 
-        raise ParseError(f"Unable to parse display name: {raw!r}")
+        raise ParseError("Unable to resolve display name")
 
     def _parse_elevated_strange_unusual(self, normalized: str) -> DisplayNameParseResult | None:
         if not normalized.startswith("Strange "):
@@ -93,6 +95,8 @@ class DisplayNameParser(BaseParser[str, str, None]):
 
         try:
             parsed = self.market_hash_parser.parse_result(candidate)
+        except SchemaLookupError:
+            raise
         except ParseError:
             return None
 
@@ -142,18 +146,7 @@ class DisplayNameParser(BaseParser[str, str, None]):
         return DisplayNameParseResult(
             item=draft.to_item(),
             lossy=True,
-            unknown_traits=(
-                "paint_id",
-                "spells",
-                "strange_parts",
-                "sheen_id",
-                "killstreaker_id",
-                "recipe_inputs",
-                "asset_id",
-                "original_id",
-                "custom_name",
-                "custom_description",
-            ),
+            unknown_traits=_UNKNOWN_TRAITS,
             normalized_name=normalized,
         )
 

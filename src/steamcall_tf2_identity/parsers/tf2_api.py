@@ -3,10 +3,18 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, TypedDict
 
+from steamcall_tf2_identity.errors import ParseError
 from steamcall_tf2_identity.model.draft import ItemDraft
 from steamcall_tf2_identity.model.item import Item, RecipeInput
 from steamcall_tf2_identity.parsers.base import BaseParser
-from steamcall_tf2_identity.parsers.tf2_common import TF2Extracted, extract_simple_attribute
+from steamcall_tf2_identity.parsers.tf2_common import (
+    INTEGER_ATTRIBUTES,
+    TF2Extracted,
+    apply_schema_attributes,
+    check_killstreak_tier,
+    check_recipe_output_attributes,
+    extract_simple_attribute,
+)
 from steamcall_tf2_identity.providers.base import SchemaProvider
 
 from .helpers import parse_amount, parse_flag
@@ -48,38 +56,46 @@ class TF2APIParser(BaseParser[TF2APIItem, TF2Extracted, TF2APIContext]):
         super().__init__(schema)
 
     def _extract_attributes(
-        self, attributes: list[TF2APIAttribute], extracted: TF2Extracted, *, depth: int = 0
+        self,
+        attributes: list[TF2APIAttribute],
+        extracted: TF2Extracted,
+        budget: list[int],
+        *,
+        depth: int = 0,
     ) -> None:
         if depth > 8:
-            raise ValueError("Recipe nesting exceeds eight levels")
+            raise ParseError("Recipe nesting exceeds eight levels")
+        if not isinstance(attributes, list) or len(attributes) > budget[0]:
+            raise ParseError("Invalid or oversized TF2 attributes")
+        budget[0] -= len(attributes)
+        output: TF2Extracted | None = None
         for attribute in attributes:
-            defindex = parse_amount(attribute["defindex"])
+            defindex = parse_amount(attribute["defindex"], field="attribute defindex")
             if 2000 <= defindex <= 2009:
                 nested = TF2Extracted(draft=ItemDraft())
-                self._extract_attributes(attribute.get("attributes", []), nested, depth=depth + 1)
+                self._extract_attributes(
+                    attribute.get("attributes", []), nested, budget, depth=depth + 1
+                )
                 if not parse_flag(attribute.get("is_output", False)):
-                    quantity = parse_amount(attribute.get("quantity", 1))
+                    if nested.observed_attribute_ids - {2025}:
+                        raise ParseError("Recipe input has unsupported trait requirements")
+                    quantity = parse_amount(attribute.get("quantity", 1), minimum=1)
                     extracted.draft.recipe_inputs.append(
                         RecipeInput(
-                            defindex=attribute.get("itemdef"),
+                            defindex=parse_amount(attribute["itemdef"])
+                            if "itemdef" in attribute
+                            else None,
                             quality=parse_amount(attribute.get("quality", 6)),
                             quantity=quantity,
-                            killstreak_tier=nested.draft.killstreak_tier or None,
+                            killstreak_tier=nested.draft.killstreak_tier
+                            if 2025 in nested.observed_attribute_ids
+                            else None,
                         )
                     )
                 else:
-                    for spell in nested.draft.spells:
-                        extracted.draft.spells.append(spell)
-                    extracted.draft.effect_id = nested.draft.effect_id
-                    extracted.draft.paintkit_id = nested.draft.paintkit_id
-                    extracted.draft.wear = nested.draft.wear
-                    extracted.draft.killstreak_tier = max(
-                        extracted.draft.killstreak_tier,
-                        nested.draft.killstreak_tier,
-                    )
-                    extracted.draft.sheen_id = nested.draft.sheen_id
-                    extracted.draft.killstreaker_id = nested.draft.killstreaker_id
-                    extracted.draft.target_defindex = nested.draft.target_defindex
+                    if output is not None:
+                        raise ParseError("Multiple recipe outputs are unsupported by i1")
+                    output = nested
                     if "itemdef" in attribute:
                         extracted.draft.output_defindex = parse_amount(attribute["itemdef"])
                     if "quality" in attribute:
@@ -87,13 +103,41 @@ class TF2APIParser(BaseParser[TF2APIItem, TF2Extracted, TF2APIContext]):
                 continue
 
             value: Any
-            if "float_value" in attribute:
+            if defindex in INTEGER_ATTRIBUTES and "value" in attribute:
+                value = attribute["value"]
+            elif "float_value" in attribute:
                 value = attribute["float_value"]
             elif "value" in attribute:
                 value = attribute["value"]
             else:
-                value = 0
+                value = None
             extract_simple_attribute(defindex, value, extracted)
+        if output is not None:
+            self._apply_output(extracted, output)
+
+    @staticmethod
+    def _apply_output(extracted: TF2Extracted, output: TF2Extracted) -> None:
+        check_recipe_output_attributes(output.observed_attribute_ids)
+        check_killstreak_tier(output)
+        extracted.draft.spells.extend(output.draft.spells)
+        for field in (
+            "effect_id",
+            "paintkit_id",
+            "wear",
+            "sheen_id",
+            "killstreaker_id",
+            "target_defindex",
+        ):
+            observed = getattr(output.draft, field)
+            if observed is not None:
+                previous = getattr(extracted.draft, field)
+                if previous is not None and observed != previous:
+                    raise ParseError("Conflicting recipe output attribute")
+                setattr(extracted.draft, field, observed)
+        extracted.draft.killstreak_tier = max(
+            extracted.draft.killstreak_tier,
+            output.draft.killstreak_tier,
+        )
 
     def extract(self, raw: TF2APIItem) -> tuple[TF2Extracted, TF2APIContext]:
         draft = ItemDraft(
@@ -108,7 +152,7 @@ class TF2APIParser(BaseParser[TF2APIItem, TF2Extracted, TF2APIContext]):
             source="tf2_api",
         )
         extracted = TF2Extracted(draft=draft)
-        self._extract_attributes(raw.get("attributes", []), extracted)
+        self._extract_attributes(raw.get("attributes", []), extracted, [2048])
         return (
             extracted,
             TF2APIContext(
@@ -118,15 +162,8 @@ class TF2APIParser(BaseParser[TF2APIItem, TF2Extracted, TF2APIContext]):
         )
 
     def parse(self, extracted: TF2Extracted, context: TF2APIContext | None = None) -> Item:
-        draft = extracted.draft
+        draft = apply_schema_attributes(extracted, self.schema)
         if context is not None:
             draft.craftable = context.craftable
             draft.tradable = context.tradable
-        if extracted.primary_paint_color is not None:
-            color = format(extracted.primary_paint_color, "x")
-            draft.paint_id = 5046 if color == "1" else self.schema.get_paint_by_color(color)
-        for part in extracted.raw_part_ids:
-            mapped = self.schema.get_strange_part_by_id(part)
-            if mapped is not None:
-                draft.strange_parts.append(mapped)
         return draft.to_item()

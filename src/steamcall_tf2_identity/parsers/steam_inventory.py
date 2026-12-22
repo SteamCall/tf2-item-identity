@@ -3,12 +3,13 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import TypedDict
 
+from steamcall_tf2_identity.errors import ParseError
 from steamcall_tf2_identity.model.item import Item
 from steamcall_tf2_identity.parsers.base import _TypedParser
 from steamcall_tf2_identity.parsers.econ import EconDescription, EconItem, EconParser, EconTag
 from steamcall_tf2_identity.providers.base import SchemaProvider
 
-from .helpers import parse_flag
+from .helpers import parse_amount, parse_flag
 
 
 class SteamInventoryAsset(TypedDict, total=False):
@@ -118,7 +119,7 @@ class SteamInventoryParser(_TypedParser[SteamInventoryResponse, list[EconItem], 
         description: SteamInventoryDescription,
     ) -> EconItem:
         return {
-            "appid": int(description.get("appid", asset.get("appid", 440))),
+            "appid": 440,
             "contextid": str(asset.get("contextid", "")) or None,
             "assetid": str(asset["assetid"]),
             "classid": str(asset.get("classid", "")) or None,
@@ -140,26 +141,28 @@ class SteamInventoryParser(_TypedParser[SteamInventoryResponse, list[EconItem], 
         }
 
     def iter_econ_items(self, raw: SteamInventoryResponse) -> Iterator[EconItem]:
-        if "success" in raw and raw["success"] != 1:
-            raise ValueError("Unsuccessful inventory response")
+        if not parse_flag(raw.get("success", 1)):
+            raise ParseError("Unsuccessful inventory response")
         descriptions: dict[tuple[str, str], SteamInventoryDescription] = {}
         for desc in raw.get("descriptions", []):
-            if desc.get("appid", 440) != 440:
-                raise ValueError("Expected TF2 description")
+            if parse_amount(desc.get("appid", 440), field="description appid") != 440:
+                raise ParseError("Expected TF2 description")
             key = self._description_key(desc["classid"], desc["instanceid"])
             if key in descriptions and descriptions[key] != desc:
-                raise ValueError("Conflicting descriptions")
+                raise ParseError("Conflicting descriptions")
             descriptions[key] = desc
+        assets_seen: set[tuple[str, str]] = set()
         for asset in raw.get("assets", []):
-            if asset.get("appid", 440) != 440:
-                raise ValueError("Expected TF2 asset")
+            if parse_amount(asset.get("appid", 440), field="asset appid") != 440:
+                raise ParseError("Expected TF2 asset")
             key = self._description_key(asset["classid"], asset["instanceid"])
             description = descriptions.get(key)
             if description is None:
-                raise KeyError(
-                    "Missing description for "
-                    f"classid={asset['classid']} instanceid={asset['instanceid']}"
-                )
+                raise KeyError("Missing description for Steam asset")
+            reference = (str(asset.get("contextid", "")), str(asset["assetid"]))
+            if reference in assets_seen:
+                raise ParseError("Repeated asset in the same inventory context")
+            assets_seen.add(reference)
             yield self._merge_asset_with_description(asset, description)
 
     def extract(self, raw: SteamInventoryResponse) -> list[EconItem]:
