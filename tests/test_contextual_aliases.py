@@ -1,6 +1,7 @@
 import pytest
 
 from steamcall_tf2_identity import (
+    SKU,
     CompositeSchemaProvider,
     DisplayNameParser,
     EconParser,
@@ -10,11 +11,13 @@ from steamcall_tf2_identity import (
     KeyParseError,
     MarketHashNameParser,
     MemorySchemaProvider,
+    ParseError,
     SchemaItem,
     SchemaLookupError,
     SteamInventoryParser,
     build_memory_provider_snapshot,
     load_memory_provider_from_snapshot,
+    market_hash_name_to_sku,
 )
 
 
@@ -103,6 +106,10 @@ def test_market_alias_has_coarse_scope_and_no_variant_key(catalog):
         item.to_full_key()
     with pytest.raises(KeyParseError):
         item.to_match_key("exact_instance")
+    with pytest.raises(ParseError, match="market definition alias"):
+        SKU.project(item)
+    with pytest.raises(ParseError, match="market definition alias"):
+        market_hash_name_to_sku("Sample Key", catalog)
     assert Item.from_flat_dict(item.to_flat_dict()) == item
     assert ItemDraft.from_item(item).to_item() == item
     assert "market_definition_alias" not in item.to_flat_dict(include_meta=False)
@@ -118,6 +125,7 @@ def test_market_alias_requires_market_evidence_and_respects_exact_definition(cat
     precise = econ.parse_item({"market_hash_name": "Sample Key", "defindex": 301})
     assert not precise.meta.market_definition_alias
     assert precise.to_variant_key() == "i1:301;6"
+    assert precise.to_sku() == "301;6"
 
 
 def test_market_alias_schema_roundtrip(catalog):

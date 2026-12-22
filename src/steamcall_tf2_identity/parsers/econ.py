@@ -33,6 +33,10 @@ _CRATE_RE = re.compile(r"\bSeries #(?P<series>[0-9]+)\b")
 _UNCRAFTABLE_RE = re.compile(
     r"(?:Not Usable in Crafting|\(\s*Not Usable in Crafting\s*\))", re.IGNORECASE
 )
+_NOT_TRADE_OR_CRAFT = "Not Tradable, Marketable, or Usable in Crafting"
+_NOT_TRADE_OR_CRAFT_RE = re.compile(
+    rf"(?:{_NOT_TRADE_OR_CRAFT}|\(\s*{_NOT_TRADE_OR_CRAFT}\s*\))", re.IGNORECASE
+)
 
 
 def _consistent(previous: int | None, observed: int, field: str) -> int:
@@ -204,6 +208,11 @@ class EconParser(BaseParser[EconItem, ItemDraft, None]):
             stripped = value.strip()
             if _UNCRAFTABLE_RE.fullmatch(stripped):
                 draft.craftable = False
+                continue
+            if _NOT_TRADE_OR_CRAFT_RE.fullmatch(stripped):
+                if "tradable" in raw and draft.tradable:
+                    raise ParseError("Conflicting tradability evidence")
+                draft.tradable = draft.craftable = False
                 continue
             if stripped == "The following are the inputs that must be fulfilled.":
                 section = "inputs"

@@ -42,6 +42,8 @@ class SKU:
         include_nonstandard: bool = False,
     ) -> str:
         resolved = cls._coerce_item(item)
+        if resolved.meta.market_definition_alias:
+            raise ParseError("A market definition alias requires a pricing or listing key")
         core = resolved.core
         extra = resolved.extra
         if core.quality < 0 or core.defindex < 0:

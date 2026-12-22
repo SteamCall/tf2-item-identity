@@ -4,6 +4,7 @@ import math
 import re
 import struct
 from dataclasses import dataclass, field, replace
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from steamcall_tf2_identity.errors import ParseError
@@ -49,7 +50,7 @@ _MODELED_ATTRIBUTES = {
     2041,
     2053,
 } | _SIMPLE_SPELL_DEFINDEXES
-INTEGER_ATTRIBUTES = frozenset({2041, 834})
+INTEGER_ATTRIBUTES = frozenset({229, 834, 2027, 2041})
 _RECIPE_OUTPUT_ATTRIBUTES = {134, 725, 834, 2012, 2013, 2014, 2025, 2041} | _SIMPLE_SPELL_DEFINDEXES
 
 
@@ -91,10 +92,25 @@ def read_uint32_le(value: Any) -> int:
 
 
 def read_float_uint(value: object) -> int:
+    if isinstance(value, str) and len(value) <= 32 and _DECIMAL.fullmatch(value):
+        try:
+            exact = Decimal(value)
+        except InvalidOperation:
+            raise ParseError("Invalid decimal attribute") from None
+        if exact > 4294967295 or exact != exact.to_integral_value():
+            raise ParseError("Expected an unsigned integral decimal attribute")
+        return int(exact)
     number = read_float_le(value)
     if not number.is_integer():
         raise ParseError("Expected an integral float attribute")
     return parse_amount(int(number), field="attribute")
+
+
+def _read_stored_uint(value: object) -> int:
+    # Older providers can expose a decoded integer as a float instead of raw bytes.
+    if isinstance(value, (bytes, bytearray, list, dict)):
+        return read_uint32_le(value)
+    return read_float_uint(value)
 
 
 def apply_schema_attributes(extracted: TF2Extracted, schema: SchemaProvider) -> ItemDraft:
@@ -135,7 +151,7 @@ def extract_simple_attribute(defindex: int, value: Any, extracted: TF2Extracted)
     elif defindex == 187:
         draft.crate_series = read_float_uint(value)
     elif defindex == 229:
-        draft.craft_number = read_float_uint(value)
+        draft.craft_number = _read_stored_uint(value)
     elif defindex == 261:
         extracted.secondary_paint_color = read_float_uint(value)
     elif defindex in {380, 382, 384}:
@@ -167,7 +183,10 @@ def extract_simple_attribute(defindex: int, value: Any, extracted: TF2Extracted)
         extracted.explicit_killstreak_tier = tier
         draft.killstreak_tier = max(draft.killstreak_tier, tier)
     elif defindex == 2027:
-        draft.australium = _attribute_flag(value)
+        flag = _read_stored_uint(value)
+        if flag not in (0, 1):
+            raise ParseError("Expected a zero or one flag attribute")
+        draft.australium = bool(flag)
     elif defindex == 725:
         raw = read_float_le(value)
         if not 0 <= raw <= 1:
@@ -178,7 +197,7 @@ def extract_simple_attribute(defindex: int, value: Any, extracted: TF2Extracted)
 
 
 def _attribute_flag(value: object) -> bool:
-    number = read_float_le(value)
+    number = read_float_uint(value)
     if number not in (0, 1):
         raise ParseError("Expected a zero or one flag attribute")
     return bool(number)

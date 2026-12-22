@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0rc6
+
+- Require a resolved definition for SKU output. A market alias remains available for pricing
+  and listing projections.
+- Read combined Steam trade and crafting restrictions and reject contradictory tradability.
+- Use exact integer evidence for TF2 craft numbers and Australium flags, including GC binary
+  values. Recover static crate series from the same catalog in TF2 API and GC parsing.
+- Reject fractional decimal strings for integral TF2 attributes before float conversion.
+- Apply Valve GC origin values and permanent eligibility rules for explicit restriction flags,
+  non-economy items, store purchases, temporary items and special qualities.
+- Reject repeated TF2 API recipe slots and nested recipes whose requirements cannot fit i1.
+
 ## 1.0.0rc5
 
 - Recover hidden crate series from the resolved definition's static `set supply crate series`

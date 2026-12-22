@@ -198,7 +198,7 @@ def test_econ_resolves_hidden_series_and_ignores_case_loot_effects() -> None:
     assert item.core.effect_id is None
     assert item.to_variant_key() == "i1:5022;6;c57"
     gc_item = TF2GCParser(schema).parse_item(
-        {"id": "1", "def_index": 5022, "quality": 6, "origin": 2}
+        {"id": "1", "def_index": 5022, "quality": 6, "origin": 0}
     )
     assert gc_item.to_variant_key() == item.to_variant_key()
     assert parser.parse_item({"market_hash_name": "Sample Case #4"}).core.crate_series == 4

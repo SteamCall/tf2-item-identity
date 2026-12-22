@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from steamcall_tf2_identity import SteamInventoryParser
+import pytest
+
+from steamcall_tf2_identity import ParseError, SteamInventoryParser
 from steamcall_tf2_identity.model.item import RecipeInput, SpellRef
 from steamcall_tf2_identity.providers import ItemsGameItem, SchemaItem
 
@@ -222,6 +224,27 @@ def test_steam_inventory_parser_preserves_market_hash_crate_series_over_descript
     assert item.core.quality == 6
     assert item.core.crate_series == 57
     assert item.to_full_key() == "i1:5022;6;c57"
+
+
+def test_steam_inventory_reads_combined_crafting_and_trade_restriction(sample_schema) -> None:
+    parser = SteamInventoryParser(sample_schema)
+    raw = {
+        "assets": [{"assetid": "1", "classid": "1", "instanceid": "0"}],
+        "descriptions": [
+            {
+                "classid": "1",
+                "instanceid": "0",
+                "defindex": 18,
+                "descriptions": [{"value": "( Not Tradable, Marketable, or Usable in Crafting )"}],
+            }
+        ],
+    }
+    assert parser.parse_item(raw)[0].to_full_key() == "i1:18;6;nc;nt"
+    raw["descriptions"][0]["tradable"] = 0
+    assert parser.parse_item(raw)[0].to_full_key() == "i1:18;6;nc;nt"
+    raw["descriptions"][0]["tradable"] = 1
+    with pytest.raises(ParseError, match="Conflicting tradability"):
+        parser.parse_item(raw)
 
 
 def test_steam_inventory_parser_parses_halloween_spell_suffix(sample_schema) -> None:

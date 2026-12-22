@@ -71,8 +71,10 @@ with the Australium qualifier and leave ordinary unqualified name lookups unchan
 
 A reviewed `market_defindexes_by_name` entry applies only to the whole market hash name.
 An exact definition takes precedence. A coarse result sets `item.meta.market_definition_alias`
-and can produce a base, pricing or listing key. Full, variant and trade key generation reject it.
+and can produce a base, pricing or listing key. SKU, full, variant and trade key generation reject it.
 Store the market scope beside the coarse key. Display names alone cannot authorize this lookup.
+Steam class and instance IDs join assets to descriptions. A Wiki action on a shared market
+description identifies the Wiki destination. Supply a verified `defindex` to resolve the asset.
 
 ```python
 from steamcall_tf2_identity import MemorySchemaProvider, SchemaItem, parse_market_hash_name_result
@@ -108,8 +110,9 @@ descriptions, duplicate assets in a context, an unsuccessful response or another
 The `parse_item` entry point reports malformed inputs via `ParseError`.
 Validate the complete page before committing any yielded result.
 Pagination, transport retries, timestamps and owner scopes belong to the caller.
-The Econ adapter recognizes the whole Steam description line `( Not Usable in Crafting )`
-and sets craftability to false. An absent line leaves the existing model default or name qualifier.
+The Econ adapter recognizes the whole Steam description line `( Not Usable in Crafting )`.
+The combined line `( Not Tradable, Marketable, or Usable in Crafting )` also sets tradability
+to false. A contradictory explicit tradability flag raises `ParseError`.
 
 Both Steam adapters skip case-wide loot effect lists headed `Case Global Unusual Effect(s)`
 when determining an item's effect. Entries marked `usertext` never supply identity fields.
@@ -145,6 +148,13 @@ Validate a schema snapshot before sharing a provider across threads. Treat provi
 as read-only after construction. A changed schema should produce a fresh provider and parser.
 The versioned snapshot format has a 64 MiB file limit, rejects malformed or duplicated JSON
 members and retains a caller-supplied schema timestamp.
+
+### GC eligibility evidence
+
+Supply the original GC origin and flags. To qualify a store purchase for crafting, supply the
+purchase-time flag and the effective `can_craft_if_purchased` capability from the Valve schema.
+The GC adapter evaluates permanent trade restrictions and item expiry or loaner evidence.
+Use the source's trade-lock timestamp and observation time to evaluate a temporary trade hold.
 
 ## Repeated reads and upgrades
 

@@ -129,7 +129,6 @@ class SteamInventoryParser(_TypedParser[SteamInventoryResponse, list[EconItem], 
             "classid": str(asset.get("classid", "")) or None,
             "instanceid": str(asset.get("instanceid", "")) or None,
             "amount": asset.get("amount", "1"),
-            "tradable": parse_flag(description.get("tradable", True)),
             "marketable": parse_flag(description.get("marketable", False)),
             "market_hash_name": description.get("market_hash_name", ""),
             "icon_url": description.get("icon_url"),
@@ -143,6 +142,8 @@ class SteamInventoryParser(_TypedParser[SteamInventoryResponse, list[EconItem], 
         }
         if "defindex" in description:
             combined["defindex"] = description["defindex"]
+        if "tradable" in description:
+            combined["tradable"] = parse_flag(description["tradable"])
         return combined
 
     def iter_econ_items(self, raw: SteamInventoryResponse) -> Iterator[EconItem]:

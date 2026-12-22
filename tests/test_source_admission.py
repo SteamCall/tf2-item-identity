@@ -8,6 +8,7 @@ from steamcall_tf2_identity import (
     BptfParser,
     CompositeSchemaProvider,
     EconParser,
+    ItemsGameItem,
     MemorySchemaProvider,
     NullSchemaProvider,
     ParseError,
@@ -61,6 +62,113 @@ def test_api_keeps_integer_attributes_and_zero_evidence():
         }
     )
     assert item.to_full_key() == "i1:205;6;pk4294967295@sp-1004.0;cn-42"
+
+
+def test_gc_reads_craft_number_and_australium_as_binary_unsigned_integers():
+    item = TF2GCParser(NullSchemaProvider()).parse_item(
+        {
+            **GC_ITEM,
+            "attribute": [
+                {"def_index": 229, "value_bytes": struct.pack("<I", 42)},
+                {"def_index": 2027, "value_bytes": struct.pack("<I", 1)},
+            ],
+        }
+    )
+    assert item.core.australium
+    assert item.extra.craft_number == 42
+
+
+@pytest.mark.parametrize(
+    ("fields", "craftable", "tradable"),
+    [
+        ({"flags": 2}, False, True),
+        ({"flags": 8, "attribute": [{"def_index": 195, "value": 1}]}, False, False),
+        ({"origin": 5}, False, True),
+        ({"origin": 6}, True, True),
+        ({"origin": 14}, False, False),
+        ({"origin": 15}, True, True),
+        ({"origin": 17}, False, False),
+        ({"origin": 18}, False, False),
+        ({"origin": 19}, True, True),
+        ({"origin": 29}, True, False),
+        ({"quality": 7}, False, False),
+        ({"attribute": [{"def_index": 302, "value_bytes": struct.pack("<I", 0)}]}, True, True),
+        ({"attribute": [{"def_index": 302, "value_bytes": struct.pack("<I", 1)}]}, False, False),
+        ({"attribute": [{"def_index": 2051, "value": 1}]}, False, False),
+    ],
+)
+def test_gc_reads_permanent_eligibility_evidence(fields, craftable, tradable):
+    item = TF2GCParser(NullSchemaProvider()).parse_item({**GC_ITEM, **fields})
+    assert (item.core.craftable, item.core.tradable) == (craftable, tradable)
+
+
+def test_gc_purchased_items_require_crafting_flag_and_schema_capability():
+    item = {**GC_ITEM, "origin": 2}
+    schema = MemorySchemaProvider(
+        items_game_items={
+            205: ItemsGameItem("sample item", capabilities={"can_craft_if_purchased": "1"})
+        }
+    )
+    capable = TF2GCParser(schema)
+    assert not capable.parse_item(item).core.craftable
+    assert capable.parse_item({**item, "flags": 16}).core.craftable
+    assert not TF2GCParser(NullSchemaProvider()).parse_item({**item, "flags": 16}).core.craftable
+
+
+def test_api_prefers_exact_craft_number_and_australium_flag():
+    item = TF2APIParser(NullSchemaProvider()).parse_item(
+        {
+            **API_ITEM,
+            "attributes": [
+                {"defindex": 229, "value": "16777217", "float_value": 16777216.0},
+                {"defindex": 2027, "value": "1", "float_value": 0.0},
+            ],
+        }
+    )
+    assert item.to_full_key() == "i1:205;6;a@cn-16777217"
+
+
+def test_decimal_source_values_cannot_round_into_valid_attributes():
+    parser = TF2APIParser(NullSchemaProvider())
+    for defindex, value in ((134, "4.00000000000000001"), (2053, "0.99999999999999999")):
+        with pytest.raises(ParseError):
+            parser.parse_item({**API_ITEM, "attributes": [{"defindex": defindex, "value": value}]})
+    item = parser.parse_item({**API_ITEM, "attributes": [{"defindex": 134, "value": "4e0"}]})
+    assert item.core.effect_id == 4
+
+
+def test_api_uses_static_crate_series_only_if_the_item_does_not_report_one():
+    schema = MemorySchemaProvider(
+        items_game_items={
+            205: ItemsGameItem("sample case", static_attrs={"set supply crate series": "57"})
+        }
+    )
+    parser = TF2APIParser(schema)
+    assert parser.parse_item(API_ITEM).to_variant_key() == "i1:205;6;c57"
+    assert (
+        parser.parse_item(
+            {**API_ITEM, "attributes": [{"defindex": 187, "value": 3}]}
+        ).to_variant_key()
+        == "i1:205;6;c3"
+    )
+
+
+def test_api_rejects_repeated_recipe_attribute_slots():
+    parser = TF2APIParser(NullSchemaProvider())
+    raw = {**API_ITEM, "attributes": [{"defindex": 2000, "itemdef": 12}]}
+    other_slot = {"defindex": 2001, "itemdef": 12}
+    assert (
+        len(
+            parser.parse_item(
+                {**raw, "attributes": [*raw["attributes"], other_slot]}
+            ).extra.recipe_inputs
+        )
+        == 2
+    )
+    with pytest.raises(ParseError, match="Repeated TF2 recipe attribute"):
+        parser.parse_item(
+            {**raw, "attributes": [*raw["attributes"], {"defindex": 2000, "itemdef": 13}]}
+        )
 
 
 def test_missing_numeric_value_and_conflicting_effects():

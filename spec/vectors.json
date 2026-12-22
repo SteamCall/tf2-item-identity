@@ -145,6 +145,14 @@
     "sku_omissions": []
   },
   {
+    "id": "australium-with-exact-craft-number",
+    "input": "i1:205;11;a@cn-16777217",
+    "canonical": "i1:205;11;a@cn-16777217",
+    "variant": "i1:205;11;a",
+    "sku": "205;11;australium",
+    "sku_omissions": ["craft_number"]
+  },
+  {
     "id": "crate-overflow",
     "input": "i1:5022;6;c4294967296",
     "error": "KeyParseError"

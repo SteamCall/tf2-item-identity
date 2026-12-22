@@ -14,6 +14,7 @@ from steamcall_tf2_identity.parsers.tf2_common import (
     decode_bytes,
     extract_simple_attribute,
     read_float_uint,
+    read_uint32_le,
 )
 from steamcall_tf2_identity.providers.base import ItemsGameItem, SchemaProvider
 
@@ -31,13 +32,17 @@ _RECIPE_FIELDS = {
 KILLSTREAK_FABRICATOR_DEFINDEX_TO_TIER = {6527: 1, 6523: 2, 6526: 3}
 
 ECON_FLAG_CANNOT_TRADE = 1 << 0
+ECON_FLAG_CANNOT_CRAFT = 1 << 1
+ECON_FLAG_NON_ECONOMY = 1 << 3
+ECON_FLAG_CRAFTABILITY_AT_PURCHASE = 1 << 4
 ECON_ORIGIN_INVALID = -1
 ECON_ORIGIN_ACHIEVEMENT = 1
 ECON_ORIGIN_PURCHASED = 2
-ECON_ORIGIN_FOREIGN = 15
-ECON_ORIGIN_PREVIEW = 18
-ECON_ORIGIN_STEAM_WORKSHOP = 19
-ECON_ORIGIN_STORE_PROMOTION = 6
+ECON_ORIGIN_STORE_PROMOTION = 5
+ECON_ORIGIN_FOREIGN = 14
+ECON_ORIGIN_PREVIEW = 17
+ECON_ORIGIN_STEAM_WORKSHOP = 18
+ECON_ORIGIN_UNTRADABLE_FREE_CONTRACT = 29
 
 ATTR_CANNOT_TRADE = 153
 ATTR_ALWAYS_TRADABLE = 195
@@ -48,6 +53,8 @@ ATTR_TOOL_TARGET_ITEM = 2012
 ATTR_KILLSTREAK_EFFECT = 2013
 ATTR_KILLSTREAK_SHEEN = 2014
 ATTR_KILLSTREAK_TIER = 2025
+ATTR_QUEST_LOANER_LOW = 2051
+ATTR_QUEST_LOANER_HIGH = 2052
 
 
 class GCAttribute(TypedDict, total=False):
@@ -75,6 +82,7 @@ class GCContext:
     origin: int
     flags: int
     attribute_ids: set[int]
+    expiration_date: int | None = None
 
 
 class TF2GCParser(BaseParser[GCItem, TF2Extracted, GCContext]):
@@ -143,6 +151,7 @@ class TF2GCParser(BaseParser[GCItem, TF2Extracted, GCContext]):
         )
         extracted = TF2Extracted(draft=draft)
         attribute_ids: set[int] = set()
+        expiration_date = None
         attributes = raw.get("attribute", [])
         if not isinstance(attributes, list) or len(attributes) > 2048:
             raise ParseError("Invalid or oversized GC attributes")
@@ -152,6 +161,11 @@ class TF2GCParser(BaseParser[GCItem, TF2Extracted, GCContext]):
             if defindex in attribute_ids and 2000 <= defindex <= 2009:
                 raise ParseError("Repeated GC recipe attribute")
             attribute_ids.add(defindex)
+            if defindex == ATTR_EXPIRATION_DATE:
+                if expiration_date is not None:
+                    raise ParseError("Repeated GC expiration date")
+                expiration_date = read_uint32_le(value)
+                continue
             if 2000 <= defindex <= 2009:
                 component = self._decode_recipe_component(value)
                 flags = parse_amount(component.get("componentFlags", 0), field="component flags")
@@ -215,31 +229,50 @@ class TF2GCParser(BaseParser[GCItem, TF2Extracted, GCContext]):
                 ),
                 flags=parse_amount(raw.get("flags", 0), field="flags"),
                 attribute_ids=attribute_ids,
+                expiration_date=expiration_date,
             ),
         )
 
     @staticmethod
-    def _has_schema_flag(name: str, schema_item: ItemsGameItem | None) -> bool:
+    def _schema_value(name: str, schema_item: ItemsGameItem | None) -> str | None:
         if schema_item is None:
-            return False
-        if schema_item.attributes and schema_item.attributes.get(name):
-            return schema_item.attributes[name].value == "1"
-        if schema_item.static_attrs and schema_item.static_attrs.get(name) == "1":
-            return True
-        return False
+            return None
+        if schema_item.attributes and (attribute := schema_item.attributes.get(name)) is not None:
+            return attribute.value
+        return schema_item.static_attrs.get(name) if schema_item.static_attrs else None
 
-    def _is_craftable(self, schema_item: ItemsGameItem | None, context: GCContext) -> bool:
-        if ATTR_ALWAYS_TRADABLE in context.attribute_ids or self._has_schema_flag(
-            "always tradable", schema_item
+    def _is_temporary(self, schema_item: ItemsGameItem | None, context: GCContext) -> bool:
+        if context.origin == ECON_ORIGIN_PREVIEW or context.attribute_ids & {
+            ATTR_QUEST_LOANER_LOW,
+            ATTR_QUEST_LOANER_HIGH,
+        }:
+            return True
+        if any(
+            self._schema_value(name, schema_item) is not None
+            for name in ("quest loaner id low", "quest loaner id hi")
         ):
             return True
-        if ATTR_NEVER_CRAFTABLE in context.attribute_ids or self._has_schema_flag(
-            "never craftable", schema_item
+        if context.expiration_date is not None:
+            return context.expiration_date > 0
+        value = self._schema_value("expiration date", schema_item)
+        return value is not None and parse_amount(value, field="expiration date") > 0
+
+    def _is_craftable(
+        self, schema_item: ItemsGameItem | None, quality: int, context: GCContext
+    ) -> bool:
+        if context.flags & ECON_FLAG_NON_ECONOMY:
+            return False
+        if (
+            ATTR_ALWAYS_TRADABLE in context.attribute_ids
+            or self._schema_value("always tradable", schema_item) == "1"
+        ):
+            return True
+        if (
+            ATTR_NEVER_CRAFTABLE in context.attribute_ids
+            or self._schema_value("never craftable", schema_item) == "1"
         ):
             return False
-        if ATTR_EXPIRATION_DATE in context.attribute_ids or self._has_schema_flag(
-            "expiration date", schema_item
-        ):
+        if context.flags & ECON_FLAG_CANNOT_CRAFT or self._is_temporary(schema_item, context):
             return False
         if context.origin in {
             ECON_ORIGIN_INVALID,
@@ -248,42 +281,54 @@ class TF2GCParser(BaseParser[GCItem, TF2Extracted, GCContext]):
             ECON_ORIGIN_STEAM_WORKSHOP,
         }:
             return False
+        if 7 <= quality <= 9:
+            return False
+        if context.origin == ECON_ORIGIN_PURCHASED:
+            capabilities = schema_item.capabilities if schema_item else None
+            return bool(
+                context.flags & ECON_FLAG_CRAFTABILITY_AT_PURCHASE
+                and capabilities
+                and capabilities.get("can_craft_if_purchased") == "1"
+            )
         return True
 
     def _is_tradable(
         self, schema_item: ItemsGameItem | None, draft: ItemDraft, context: GCContext
     ) -> bool:
-        if ATTR_NON_ECONOMY in context.attribute_ids or self._has_schema_flag(
-            "non economy", schema_item
+        if context.flags & ECON_FLAG_NON_ECONOMY or (
+            ATTR_NON_ECONOMY in context.attribute_ids
+            or self._schema_value("non economy", schema_item) == "1"
         ):
             return False
-        if ATTR_ALWAYS_TRADABLE in context.attribute_ids or self._has_schema_flag(
-            "always tradable", schema_item
+        if (
+            ATTR_ALWAYS_TRADABLE in context.attribute_ids
+            or self._schema_value("always tradable", schema_item) == "1"
         ):
             return True
-        if ATTR_CANNOT_TRADE in context.attribute_ids or self._has_schema_flag(
-            "cannot trade", schema_item
+        if (
+            ATTR_CANNOT_TRADE in context.attribute_ids
+            or self._schema_value("cannot trade", schema_item) == "1"
         ):
             return False
         if context.origin in {
             ECON_ORIGIN_INVALID,
             ECON_ORIGIN_ACHIEVEMENT,
             ECON_ORIGIN_FOREIGN,
-            ECON_ORIGIN_PREVIEW,
             ECON_ORIGIN_STEAM_WORKSHOP,
+            ECON_ORIGIN_UNTRADABLE_FREE_CONTRACT,
         }:
             return False
         if 7 <= draft.quality <= 9:
             return False
         if context.flags & ECON_FLAG_CANNOT_TRADE:
             return False
-        return True
+        return not self._is_temporary(schema_item, context)
 
     def parse(self, extracted: TF2Extracted, context: GCContext | None = None) -> Item:
         draft = apply_schema_attributes(extracted, self.schema)
         schema_item = self.schema.get_items_game_item_by_defindex(draft.defindex)
         if context is not None:
-            draft.craftable = self._is_craftable(schema_item, context)
+            draft.craftable = self._is_craftable(schema_item, draft.quality, context)
             draft.tradable = self._is_tradable(schema_item, draft, context)
         if draft.crate_series is None:
             draft.crate_series = get_static_crate_series(schema_item)

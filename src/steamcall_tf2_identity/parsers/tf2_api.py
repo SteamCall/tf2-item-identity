@@ -17,7 +17,7 @@ from steamcall_tf2_identity.parsers.tf2_common import (
 )
 from steamcall_tf2_identity.providers.base import SchemaProvider
 
-from .helpers import parse_amount, parse_flag
+from .helpers import get_static_crate_series, parse_amount, parse_flag
 
 
 class TF2APIAttribute(TypedDict, total=False):
@@ -61,20 +61,24 @@ class TF2APIParser(BaseParser[TF2APIItem, TF2Extracted, TF2APIContext]):
         extracted: TF2Extracted,
         budget: list[int],
         *,
-        depth: int = 0,
+        inside_component: bool = False,
     ) -> None:
-        if depth > 8:
-            raise ParseError("Recipe nesting exceeds eight levels")
         if not isinstance(attributes, list) or len(attributes) > budget[0]:
             raise ParseError("Invalid or oversized TF2 attributes")
         budget[0] -= len(attributes)
         output: TF2Extracted | None = None
+        recipe_slots: set[int] = set()
         for attribute in attributes:
             defindex = parse_amount(attribute["defindex"], field="attribute defindex")
             if 2000 <= defindex <= 2009:
+                if inside_component:
+                    raise ParseError("Nested recipe components are unsupported by i1")
+                if defindex in recipe_slots:
+                    raise ParseError("Repeated TF2 recipe attribute")
+                recipe_slots.add(defindex)
                 nested = TF2Extracted(draft=ItemDraft())
                 self._extract_attributes(
-                    attribute.get("attributes", []), nested, budget, depth=depth + 1
+                    attribute.get("attributes", []), nested, budget, inside_component=True
                 )
                 if not parse_flag(attribute.get("is_output", False)):
                     if nested.observed_attribute_ids - {2025}:
@@ -163,6 +167,10 @@ class TF2APIParser(BaseParser[TF2APIItem, TF2Extracted, TF2APIContext]):
 
     def parse(self, extracted: TF2Extracted, context: TF2APIContext | None = None) -> Item:
         draft = apply_schema_attributes(extracted, self.schema)
+        if draft.crate_series is None:
+            draft.crate_series = get_static_crate_series(
+                self.schema.get_items_game_item_by_defindex(draft.defindex)
+            )
         if context is not None:
             draft.craftable = context.craftable
             draft.tradable = context.tradable

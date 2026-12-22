@@ -39,7 +39,7 @@ else:
 1. Replay [portable vectors](../spec/vectors.json) and a permitted sample of source records.
    Compare canonical keys, variant groups, SKU omissions and rejects by source.
 2. Reject invalid policy flags. Send a boolean or integer 0/1 for API permission flags.
-   Supply positive recipe counts and at most eight nested component levels. GC schema
+   Supply positive recipe counts. GC schema
    unlimited-use flags no longer overwrite the supplied lot quantity. Keep such flags
    separately if your application needs them.
 3. For an exact match, pass the asset ID separately. On missing IDs, quarantine or explicitly
@@ -90,6 +90,20 @@ With reviewed built-in score labels in the schema, `1.0.0rc4` can recover applie
 Parts from Steam counter lines. Reprocess the source descriptions to add `pt-` to affected
 keys and update derived variant mappings. Snapshots that omit built-in score coverage retain
 the previous inference behavior. Counter totals and catalog metadata stay outside i1.
+
+## Revalidate rc5 parser output
+
+In `1.0.0rc6`, route market aliases through scoped pricing or listing keys. SKU output now
+requires a resolved item definition. Treat a SKU previously generated from a market alias as
+a market observation and replay its source before using it as a definition reference.
+
+Replay TF2 API and GC records with stored craft numbers or Australium flags. TF2 API now
+uses the resolved definition's static crate series when the record omits the series attribute.
+Replay GC records that derive trade or craft eligibility from origin, flags, quality, expiry
+or loan status. Pass effective Valve schema capabilities for store purchases.
+Quarantine repeated recipe slots and nested recipe components. A repeated ingredient can
+still appear in distinct slots. Steam descriptions containing a combined crafting and trade
+restriction can add `nc` and `nt` to a full key. Review those records before replacing keys.
 
 Before stable release, require green supported-Python CI, verified distribution contents,
 no unexplained differences in consumer replay, and a maintainer review of the public surface.

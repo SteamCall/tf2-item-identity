@@ -85,16 +85,17 @@ def test_api_invalid(fields):
         )
 
 
-def test_recipe_depth():
+@pytest.mark.parametrize("is_output", [True, False])
+def test_nested_recipe_cannot_disappear_from_an_input_or_output(is_output):
     parser = TF2APIParser(NullSchemaProvider())
-    attrs = []
-    raw = {"id": 1, "defindex": 18, "quality": 6, "attributes": attrs}
-    for _ in range(8):
-        attrs.append({"defindex": 2000, "attributes": []})
-        attrs = attrs[0]["attributes"]
-    assert parser.parse_item(raw).extra.recipe_inputs == (RecipeInput(6, 1),)
-    attrs.append({"defindex": 2000})
-    with pytest.raises(ValueError, match="nesting"):
+    recipe = {
+        "defindex": 2000,
+        "itemdef": 52,
+        "is_output": is_output,
+        "attributes": [{"defindex": 2001, "itemdef": 18}],
+    }
+    raw = {"id": 1, "defindex": 18, "quality": 6, "attributes": [recipe]}
+    with pytest.raises(ValueError, match="Nested recipe"):
         parser.parse_item(raw)
 
 
