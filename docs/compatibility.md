@@ -1,7 +1,7 @@
-# Preparing for 1.0
+# 1.x compatibility
 
-This is a release candidate for integrators. Pin the exact candidate by version and wheel
-digest in a test environment. Keep the prior wheel and original records for rollback.
+Pin the exact library version and wheel digest in a test environment before upgrading.
+Keep the prior wheel and original records for rollback.
 The package does not need network access at runtime.
 
 ## Compatibility contract

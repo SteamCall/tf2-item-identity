@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0
+
+- Stabilize the typed Python API, the i1 wire format and the `tf2_variant@1` projection.
+- Preserve source precision when normalizing Steam Inventory, Econ, TF2 API and GC records.
+  Market aliases support pricing and listing keys. SKU export requires a resolved definition.
+- Support offline wheel installation on Python 3.12, 3.13 and 3.14 with zero runtime dependencies.
+
 ## 1.0.0rc6
 
 - Require a resolved definition for SKU output. A market alias remains available for pricing

@@ -18,9 +18,9 @@ python -m twine check --strict dist/*
 Run benchmarks on the same interpreter and machine. Report the workload composition, cache
 size, memory sample, batch percentile and both unique and repeated inputs.
 
-## Candidate checklist
+## Release checklist
 
-1. Use a new candidate number for package changes. Review the changelog, public exports,
+1. Set the version for the package change. Review the changelog, public exports,
    wire vectors, compatibility notes and synthetic fixtures.
 2. Verify SteamCall package ownership, review commit attribution and scan source and distributions. Review the
    archive contents, Python requirements, MIT license, dependency metadata and hashes.
@@ -33,4 +33,4 @@ size, memory sample, batch percentile and both unique and repeated inputs.
 A future publishing workflow requires separate approval. Use a protected release environment
 with reviewed tags, validated distribution inputs and PyPI Trusted Publishing via OIDC.
 Grant identity-token permissions only to the gated publish job. The included workflow builds
-and tests candidates.
+and tests the distributions.
