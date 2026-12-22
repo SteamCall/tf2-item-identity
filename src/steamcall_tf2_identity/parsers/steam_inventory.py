@@ -6,7 +6,13 @@ from typing import TypedDict
 from steamcall_tf2_identity.errors import ParseError
 from steamcall_tf2_identity.model.item import Item
 from steamcall_tf2_identity.parsers.base import _TypedParser
-from steamcall_tf2_identity.parsers.econ import EconDescription, EconItem, EconParser, EconTag
+from steamcall_tf2_identity.parsers.econ import (
+    EconDescription,
+    EconItem,
+    EconParser,
+    EconTag,
+    _without_case_effects,
+)
 from steamcall_tf2_identity.providers.base import SchemaProvider
 
 from .helpers import parse_amount, parse_flag
@@ -94,15 +100,9 @@ class SteamInventoryParser(_TypedParser[SteamInventoryResponse, list[EconItem], 
         descriptions: list[SteamInventoryDescriptionEntry],
     ) -> list[EconDescription]:
         normalized: list[EconDescription] = []
-        in_case_effect_section = False
-        for entry in descriptions:
+        for entry in _without_case_effects(descriptions):
             value = entry.get("value", "")
             if not isinstance(value, str):
-                continue
-            if value == "Case Global Unusual Effect(s)":
-                in_case_effect_section = True
-                continue
-            if in_case_effect_section and value.startswith("★ Unusual Effect: "):
                 continue
             parsed: EconDescription = {"value": value}
             color = entry.get("color")

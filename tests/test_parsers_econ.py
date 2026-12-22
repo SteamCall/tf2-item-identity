@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from steamcall_tf2_identity import EconParser, SpellRef
-from steamcall_tf2_identity.providers import SchemaItem
+from steamcall_tf2_identity import EconParser, MemorySchemaProvider, SpellRef, TF2GCParser
+from steamcall_tf2_identity.providers import ItemsGameItem, SchemaItem
 
 
 def test_econ_parser_basic_item(sample_schema) -> None:
@@ -173,3 +173,55 @@ def test_econ_parser_preserves_market_hash_crate_series_over_description(
     assert parsed.core.crate_series == 57
     assert parsed.to_sku() == "5022;6;c57"
     assert parsed.to_full_key() == "i1:5022;6;c57"
+
+
+def test_econ_resolves_hidden_series_and_ignores_case_loot_effects() -> None:
+    schema = MemorySchemaProvider(
+        schema_items={5022: SchemaItem(5022, "Sample Case")},
+        items_game_items={
+            5022: ItemsGameItem("sample case", static_attrs={"set supply crate series": "57"}),
+        },
+        effects_by_name={"sample effect": 13},
+        market_defindexes_by_name={"Sample Market Group": 5022},
+    )
+    parser = EconParser(schema)
+    item = parser.parse_item(
+        {
+            "market_hash_name": "Sample Case",
+            "descriptions": [
+                {"value": "Case Global Unusual Effect(s)"},
+                {"value": "★ Unusual Effect: Sample Effect"},
+                {"value": "★ Unusual Effect: Unmapped Loot Effect"},
+            ],
+        }
+    )
+    assert item.core.effect_id is None
+    assert item.to_variant_key() == "i1:5022;6;c57"
+    gc_item = TF2GCParser(schema).parse_item(
+        {"id": "1", "def_index": 5022, "quality": 6, "origin": 2}
+    )
+    assert gc_item.to_variant_key() == item.to_variant_key()
+    assert parser.parse_item({"market_hash_name": "Sample Case #4"}).core.crate_series == 4
+    described = parser.parse_item({"defindex": 5022, "descriptions": [{"value": "Series #3"}]})
+    assert described.core.crate_series == 3
+    alias = parser.parse_item({"market_hash_name": "Sample Market Group"})
+    assert alias.meta.market_definition_alias
+    assert alias.core.crate_series is None
+
+
+def test_econ_ignores_usertext_when_parsing_item_traits(sample_schema) -> None:
+    parser = EconParser(sample_schema)
+    item = parser.parse_item(
+        {
+            "defindex": 18,
+            "descriptions": [
+                {"type": "usertext", "value": "( Not Usable in Crafting )"},
+                {"type": "usertext", "value": "Series #99"},
+                {"type": "usertext", "value": "Input: 2 x Unknown Item"},
+                {"type": "usertext", "value": "Case Global Unusual Effect(s)"},
+                {"value": "★ Unusual Effect: Isotope"},
+            ],
+        }
+    )
+
+    assert item.to_full_key() == "i1:18;6;u702"

@@ -111,6 +111,12 @@ Pagination, transport retries, timestamps and owner scopes belong to the caller.
 The Econ adapter recognizes the whole Steam description line `( Not Usable in Crafting )`
 and sets craftability to false. An absent line leaves the existing model default or name qualifier.
 
+Both Steam adapters skip case-wide loot effect lists headed `Case Global Unusual Effect(s)`
+when determining an item's effect. Entries marked `usertext` never supply identity fields.
+If the market hash name and description supply no series number, provide the Valve definition's
+`set supply crate series` in `ItemsGameItem.static_attrs`. The adapters use it only for a
+resolved definition. A catalog without that attribute leaves an unreported series unknown.
+
 ### Strange Parts in Steam descriptions
 
 Populate `SchemaItem.builtin_strange_scores` with the complete reviewed list of possible

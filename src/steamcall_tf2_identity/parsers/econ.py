@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Iterator
 from typing import TypedDict
 
 from steamcall_tf2_identity.enums import WEAR_IDS_BY_NAME
@@ -12,7 +13,7 @@ from steamcall_tf2_identity.parsers.helpers import parse_recipe_inputs, resolve_
 from steamcall_tf2_identity.parsers.market_hash_name import MarketHashNameParser
 from steamcall_tf2_identity.providers.base import SchemaProvider
 
-from .helpers import parse_amount, parse_flag, require_schema_id
+from .helpers import get_static_crate_series, parse_amount, parse_flag, require_schema_id
 
 _EFFECT_RE = re.compile(r"^★ Unusual Effect: (?P<name>.+)$")
 _SHEEN_RE = re.compile(r"^Killstreaker: (?P<killstreaker>.+)$")
@@ -52,6 +53,19 @@ class EconDescription(TypedDict, total=False):
     color: str
     type: str
     name: str
+
+
+def _without_case_effects(descriptions: Iterable[EconDescription]) -> Iterator[EconDescription]:
+    in_case_effect_section = False
+    for desc in descriptions:
+        value = desc.get("value", "")
+        if isinstance(value, str) and desc.get("type") != "usertext":
+            if value == "Case Global Unusual Effect(s)":
+                in_case_effect_section = True
+                continue
+            if in_case_effect_section and value.startswith("★ Unusual Effect: "):
+                continue
+        yield desc
 
 
 class EconItem(TypedDict, total=False):
@@ -182,7 +196,10 @@ class EconParser(BaseParser[EconItem, ItemDraft, None]):
             )
         section: str | None = None
         recipe_inputs = []
-        for desc in raw.get("descriptions", []):
+        descriptions = raw.get("descriptions", [])
+        for desc in _without_case_effects(descriptions):
+            if desc.get("type") == "usertext":
+                continue
             value = desc.get("value", "")
             stripped = value.strip()
             if _UNCRAFTABLE_RE.fullmatch(stripped):
@@ -274,8 +291,8 @@ class EconParser(BaseParser[EconItem, ItemDraft, None]):
                 part = self._part_from_counter(draft, stripped)
                 if part is not None:
                     draft.strange_parts.append(part)
-        for desc in raw.get("descriptions", []):
-            if match := _CRAFT_RE.match(desc.get("value", "")):
+        for desc in descriptions:
+            if desc.get("type") != "usertext" and (match := _CRAFT_RE.match(desc.get("value", ""))):
                 recipe_inputs.append({"quantity": match.group("qty"), "name": match.group("name")})
         if recipe_inputs:
             draft.recipe_inputs = list(parse_recipe_inputs(recipe_inputs, self.schema))
@@ -283,6 +300,10 @@ class EconParser(BaseParser[EconItem, ItemDraft, None]):
             output_item = self.schema.get_schema_item_by_defindex(draft.output_defindex)
             if output_item is not None:
                 draft.output_quality = output_item.item_quality
+        if draft.crate_series is None and draft.defindex >= 0 and not draft.market_definition_alias:
+            draft.crate_series = get_static_crate_series(
+                self.schema.get_items_game_item_by_defindex(draft.defindex)
+            )
         if draft.quality == -1:
             draft.quality = 6
         return draft

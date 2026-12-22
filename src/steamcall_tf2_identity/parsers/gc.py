@@ -17,7 +17,7 @@ from steamcall_tf2_identity.parsers.tf2_common import (
 )
 from steamcall_tf2_identity.providers.base import ItemsGameItem, SchemaProvider
 
-from .helpers import parse_amount
+from .helpers import get_static_crate_series, parse_amount
 
 ATTRIBUTE_SEPARATOR = "|\x01\x02\x01\x03|\x01\x02\x01\x03|"
 _RECIPE_FIELDS = {
@@ -285,9 +285,7 @@ class TF2GCParser(BaseParser[GCItem, TF2Extracted, GCContext]):
         if context is not None:
             draft.craftable = self._is_craftable(schema_item, context)
             draft.tradable = self._is_tradable(schema_item, draft, context)
-        if draft.crate_series is None and schema_item and schema_item.static_attrs:
-            value = schema_item.static_attrs.get("set supply crate series")
-            if value is not None:
-                draft.crate_series = parse_amount(value, field="crate series")
+        if draft.crate_series is None:
+            draft.crate_series = get_static_crate_series(schema_item)
         # Unlimited uses describe the schema, not the number of units in this lot.
         return draft.to_item()

@@ -7,7 +7,7 @@ from steamcall_tf2_identity._validation import parse_flag as parse_flag
 from steamcall_tf2_identity.enums import KILLSTREAK_TIER_NAMES
 from steamcall_tf2_identity.errors import ParseError, SchemaLookupError
 from steamcall_tf2_identity.model.item import RecipeInput, SpellRef, _recipe_input_sort_key
-from steamcall_tf2_identity.providers.base import SchemaProvider
+from steamcall_tf2_identity.providers.base import ItemsGameItem, SchemaProvider
 
 KILLSTREAK_NAMES_TO_TIERS = {value: key for key, value in KILLSTREAK_TIER_NAMES.items()}
 
@@ -16,6 +16,11 @@ def require_schema_id(value: int | None, trait: str) -> int:
     if value is None:
         raise SchemaLookupError(f"No schema mapping for observed {trait}")
     return value
+
+
+def get_static_crate_series(item: ItemsGameItem | None) -> int | None:
+    value = item.static_attrs.get("set supply crate series") if item and item.static_attrs else None
+    return parse_amount(value, field="crate series") if value is not None else None
 
 
 def resolve_spell_names(names: Iterable[str], schema: SchemaProvider) -> tuple[SpellRef, ...]:

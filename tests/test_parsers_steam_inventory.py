@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from steamcall_tf2_identity import SteamInventoryParser
 from steamcall_tf2_identity.model.item import RecipeInput, SpellRef
-from steamcall_tf2_identity.providers import SchemaItem
+from steamcall_tf2_identity.providers import ItemsGameItem, SchemaItem
 
 
 def test_steam_inventory_parser_merges_assets_and_descriptions(sample_schema) -> None:
@@ -120,6 +120,9 @@ def test_steam_inventory_parser_raises_for_missing_description(sample_schema) ->
 
 
 def test_steam_inventory_parser_ignores_case_global_unusual_effect_list(sample_schema) -> None:
+    sample_schema.items_game_items[5806] = ItemsGameItem(
+        "sample case", static_attrs={"set supply crate series": "57"}
+    )
     parser = SteamInventoryParser(sample_schema)
     raw = {
         "assets": [
@@ -165,6 +168,8 @@ def test_steam_inventory_parser_ignores_case_global_unusual_effect_list(sample_s
     assert item.core.defindex == 5806
     assert item.core.quality == 6
     assert item.core.effect_id is None
+    assert item.core.crate_series == 57
+    assert next(parser.iter_econ_items(raw))["descriptions"] == []
 
 
 def test_steam_inventory_parser_preserves_market_hash_crate_series_over_description(

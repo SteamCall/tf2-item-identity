@@ -137,6 +137,14 @@
     "sku_omissions": ["strange_parts"]
   },
   {
+    "id": "case-series-and-trade-lock",
+    "input": "i1:5022;6;nt;c57",
+    "canonical": "i1:5022;6;nt;c57",
+    "variant": "i1:5022;6;c57",
+    "sku": "5022;6;untradable;c57",
+    "sku_omissions": []
+  },
+  {
     "id": "crate-overflow",
     "input": "i1:5022;6;c4294967296",
     "error": "KeyParseError"

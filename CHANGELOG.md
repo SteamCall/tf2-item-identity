@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0rc5
+
+- Recover hidden crate series from the resolved definition's static `set supply crate series`
+  attribute in Steam Inventory and Econ. Explicit series evidence keeps precedence.
+- Ignore case loot effect lists in direct Econ input and exclude Steam `usertext` entries from
+  identity parsing.
+
 ## 1.0.0rc4
 
 - Recover Strange Parts from canonical Steam stat lines when a resolved item definition has
