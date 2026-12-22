@@ -1,0 +1,90 @@
+[
+  {
+    "id": "v01",
+    "input": "i1:5021;6",
+    "canonical": "i1:5021;6",
+    "variant": "i1:5021;6",
+    "sku": "5021;6"
+  },
+  {
+    "id": "v02",
+    "input": "i1:205;11;kt-3@ks-1;ke-2005",
+    "canonical": "i1:205;11;kt-3@ks-1;ke-2005",
+    "variant": "i1:205;11;kt-3@ks-1;ke-2005",
+    "sku": "205;11;kt-3;ks-1;ke-2005"
+  },
+  {
+    "id": "v03",
+    "input": "i1:205;11;kt-3@ks-2;ke-2005",
+    "canonical": "i1:205;11;kt-3@ks-2;ke-2005",
+    "variant": "i1:205;11;kt-3@ks-2;ke-2005",
+    "sku": "205;11;kt-3;ks-2;ke-2005"
+  },
+  {
+    "id": "v04",
+    "input": "i1:205;11;kt-3@ks-1;ke-2005;q-3",
+    "canonical": "i1:205;11;kt-3@ks-1;ke-2005;q-3",
+    "variant": "i1:205;11;kt-3@ks-1;ke-2005",
+    "sku": "205;11;kt-3;ks-1;ke-2005"
+  },
+  {
+    "id": "v05",
+    "input": "i1:205;11@pt-3,2",
+    "canonical": "i1:205;11@pt-2,3",
+    "variant": "i1:205;11@pt-2,3",
+    "sku": "205;11"
+  },
+  {
+    "id": "v06",
+    "input": "i1:205;11;nt",
+    "canonical": "i1:205;11;nt",
+    "variant": "i1:205;11",
+    "sku": "205;11;untradable"
+  },
+  {
+    "id": "v07",
+    "input": "i1:205;11@cn-42",
+    "canonical": "i1:205;11@cn-42",
+    "variant": "i1:205;11",
+    "sku": "205;11"
+  },
+  {
+    "id": "v08",
+    "input": "i1:205;11;kt-2;kt-3",
+    "error": "KeyParseError"
+  },
+  {
+    "id": "v09",
+    "input": "i1:205;11@q-0",
+    "error": "KeyParseError"
+  },
+  {
+    "id": "v10",
+    "input": "i1:205;11@ks-1;ks-2",
+    "error": "KeyParseError"
+  },
+  {
+    "id": "v11",
+    "input": "i1:205;11@unknown",
+    "error": "KeyParseError"
+  },
+  {
+    "id": "v12",
+    "input": "i2:205;11",
+    "error": "KeyParseError"
+  },
+  {
+    "id": "v13",
+    "input": "i1:18;6@ri-x~6~1~x,18~6~1~x,18~6~1~x",
+    "canonical": "i1:18;6@ri-18~6~1~x,18~6~1~x,x~6~1~x",
+    "variant": "i1:18;6@ri-18~6~1~x,18~6~1~x,x~6~1~x",
+    "sku": "18;6"
+  },
+  {
+    "id": "v14",
+    "input": "i1:18;6@sp-1005.2,1004.1,1005.2",
+    "canonical": "i1:18;6@sp-1004.1,1005.2",
+    "variant": "i1:18;6@sp-1004.1,1005.2",
+    "sku": "18;6"
+  }
+]

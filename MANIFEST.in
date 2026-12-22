@@ -1,0 +1,8 @@
+include LICENSE README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md
+recursive-include docs *.md
+include spec/vectors.json
+recursive-include tests *.py
+recursive-include benchmarks *.py
+recursive-include examples *.py
+include tools/check_dist.py
+global-exclude *.pyc

@@ -1,0 +1,52 @@
+# Preparing for 1.0
+
+This is a release candidate for integrators. Pin the exact candidate by version and wheel
+digest in a test environment. Keep the prior wheel and original records for rollback.
+The package does not need network access at runtime.
+
+## Compatibility contract
+
+| Surface | Guarantee for 1.x |
+| --- | --- |
+| Python | Import from `steamcall_tf2_identity`. Public names in `__all__` and documented calls support compatible additions across 1.x. Internal modules are implementation details. |
+| Identity | The [i1 grammar](iik-v1.md) and canonical output for valid keys are fixed. A wire change needs a separate prefix. |
+| Projection | Use `tf2_variant@1` explicitly. A change to the set of fields retained will use another profile. |
+| Source adapters | Typed inputs and result shapes are public. Schema mappings and recognition can improve. Record schema and package versions and replay a sample per source before upgrading. |
+| Errors | Handle exception types. Messages can change. Validation fixes may reject previously accepted malformed records. |
+
+An exact-instance match requires a nonempty ASCII asset reference up to 128 characters
+(letters, digits, underscore or hyphen). Compare only within the same game, owner scope
+and inventory context. The suffix is a local comparison aid. It is unsuitable for public
+price series. `include_custom_text` only preserves text in `normalize_item` results.
+No key contains custom text. Treat metadata, including original IDs, as private.
+
+```python
+from steamcall_tf2_identity import Item, ItemCore, ItemMeta, KeyParseError, Keys
+
+item = Item(ItemCore(18, 6), meta=ItemMeta(asset_id="sample-42"))
+assert item.to_match_key("exact_instance") == "i1:18;6#a-sample-42"
+assert item.to_full_key() == "i1:18;6"
+try:
+    Keys.parse(item.to_full_key()).to_match_key("exact_instance")
+except KeyParseError:
+    pass
+else:
+    raise AssertionError("an IIK alone does not identify an asset")
+```
+
+## Upgrade from 0.2.0rc1
+
+1. Replay [portable vectors](../spec/vectors.json) and a permitted sample of source records.
+   Compare canonical keys, variant groups, SKU omissions and rejects by source.
+2. Reject invalid policy flags. Send a boolean or integer 0/1 for API permission flags.
+   Supply positive recipe counts and at most eight nested component levels. GC schema
+   unlimited-use flags no longer overwrite the supplied lot quantity. Keep such flags
+   separately if your application needs them.
+3. For an exact match, pass the asset ID separately. On missing IDs, quarantine or explicitly
+   choose a less precise profile. Never silently substitute a variant for an instance.
+4. Switch readers before writers. Stop on unexplained merges or splits. To roll back, restore
+   the prior dependency pin and regenerate derived keys from stored, permitted inputs.
+   A lossy SKU cannot restore the original record.
+
+Before stable release, require green supported-Python CI, verified distribution contents,
+no unexplained differences in consumer replay, and a maintainer review of the public surface.
