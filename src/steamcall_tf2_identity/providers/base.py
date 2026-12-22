@@ -18,6 +18,7 @@ class ItemsGameItem:
     capabilities: dict[str, str] | None = None
     static_attrs: dict[str, str] | None = None
     attributes: dict[str, ItemsGameAttribute] | None = None
+    prefabs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

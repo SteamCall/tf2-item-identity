@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass, replace
 
 from steamcall_tf2_identity.enums import KILLSTREAK_TIER_NAMES, WEAR_IDS_BY_NAME
-from steamcall_tf2_identity.errors import ParseError
+from steamcall_tf2_identity.errors import ParseError, SchemaLookupError
 from steamcall_tf2_identity.model.draft import ItemDraft
 from steamcall_tf2_identity.model.item import Item
 from steamcall_tf2_identity.parsers.base import BaseParser
@@ -68,9 +68,19 @@ class MarketHashNameParser(BaseParser[str, str, None]):
     def parse(self, extracted: str, context: None = None) -> Item:
         return self.parse_result(extracted).item
 
-    def parse_result(self, raw: str) -> MarketHashNameParseResult:
+    def parse_result(
+        self, raw: str, *, allow_market_alias: bool = True
+    ) -> MarketHashNameParseResult:
         normalized = self.extract(raw)
-        parsed = self._parse_with_state(normalized, ItemDraft(source="market_hash_name"), [512])
+        draft = ItemDraft(source="market_hash_name")
+        try:
+            parsed = self._parse_with_state(normalized, draft, [512])
+        except SchemaLookupError:
+            parsed = self._market_alias(normalized, draft) if allow_market_alias else None
+            if parsed is None:
+                raise
+        if parsed is None and allow_market_alias:
+            parsed = self._market_alias(normalized, draft)
         if parsed is None:
             raise ParseError("Unable to resolve market_hash_name")
         self._finalize(parsed)
@@ -81,9 +91,17 @@ class MarketHashNameParser(BaseParser[str, str, None]):
         return MarketHashNameParseResult(
             item=item,
             lossy=True,
-            unknown_traits=_UNKNOWN_TRAITS,
+            unknown_traits=(*_UNKNOWN_TRAITS, "defindex")
+            if parsed.market_definition_alias
+            else _UNKNOWN_TRAITS,
             normalized_name=normalized,
         )
+
+    def _market_alias(self, name: str, draft: ItemDraft) -> ItemDraft | None:
+        lookup = getattr(self.schema, "get_market_defindex_by_name", None)
+        if lookup is not None and (definition := lookup(name)) is not None:
+            return replace(draft, defindex=definition, market_definition_alias=True)
+        return None
 
     @staticmethod
     def _name_splits(name: str) -> list[tuple[str, str]]:
@@ -261,13 +279,28 @@ class MarketHashNameParser(BaseParser[str, str, None]):
         return nested.defindex
 
     def _resolve_direct_name(self, working: str, draft: ItemDraft) -> ItemDraft | None:
+        if draft.australium:
+            lookup = getattr(self.schema, "get_australium_defindex_by_name", None)
+            if lookup is not None and (definition := lookup(working)) is not None:
+                return replace(draft, defindex=definition)
         direct = self.schema.get_defindex_by_name(working)
         if direct is not None:
             return replace(draft, defindex=direct)
         return None
 
     def _resolve_decorated_name(self, working: str, draft: ItemDraft) -> ItemDraft | None:
-        for prefix, item_name in self._name_splits(working):
+        splits = self._name_splits(working)
+        lookup = getattr(self.schema, "get_decorated_definition", None)
+        if lookup is not None:
+            matches = {
+                match for prefix, name in splits if (match := lookup(prefix, name)) is not None
+            }
+            if len(matches) > 1:
+                raise SchemaLookupError("Ambiguous decorated name split")
+            if matches:
+                definition, paintkit = matches.pop()
+                return replace(draft, defindex=definition, paintkit_id=paintkit)
+        for prefix, item_name in splits:
             paintkit = self.schema.get_paintkit_by_name(prefix)
             if paintkit is None:
                 continue

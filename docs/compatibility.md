@@ -68,5 +68,21 @@ For affected records, compare both new and old keys per source and schema revisi
 Quarantine unresolved one-to-many mappings and rebuild derived indexes after reviewing the
 split or merge. Preserve old observations and their original semantics during rollout.
 
+## Revalidate rc2 parser output
+
+For `1.0.0rc3`, supply pinned Valve static attributes and prefab names to qualify contextual
+paint kit lookups. A fixed decorated item now resolves to its catalog definition when sufficient
+evidence exists. A War Paint title resolves to its applicable base definition or its tool
+definition, according to the named item. Older name-only snapshots retain their ambiguity.
+
+Explicit market aliases produce items with `ItemMeta.market_definition_alias=True`. Route them
+through a scoped pricing or listing projection and retain that evidence outside i1. The i1 reader
+does not reconstruct the projection scope. Item definitions explicitly supplied by Econ or Steam
+Inventory retain precedence over inferred market definitions.
+
+Replay Steam descriptions with explicit crafting restrictions. They now produce `nc` in
+applicable keys. Check rekeys against the source evidence before replacing stored projections.
+The i1 grammar and registered profile field selection stay the same.
+
 Before stable release, require green supported-Python CI, verified distribution contents,
 no unexplained differences in consumer replay, and a maintainer review of the public surface.

@@ -51,6 +51,7 @@ class ItemDraft:
     custom_name: str | None = None
     custom_description: str | None = None
     source: str | None = None
+    market_definition_alias: bool = False
 
     @classmethod
     def from_item(cls, item: Item) -> ItemDraft:
@@ -84,6 +85,7 @@ class ItemDraft:
             custom_name=data.get("custom_name"),
             custom_description=data.get("custom_description"),
             source=data.get("source"),
+            market_definition_alias=item.meta.market_definition_alias,
         )
         draft.spells = list(data.get("spells", ()))
         draft.strange_parts = list(data.get("strange_parts", ()))
@@ -134,5 +136,6 @@ class ItemDraft:
                 custom_name=self.custom_name,
                 custom_description=self.custom_description,
                 source=self.source,
+                market_definition_alias=self.market_definition_alias,
             ),
         )

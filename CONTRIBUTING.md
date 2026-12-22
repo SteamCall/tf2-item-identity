@@ -22,7 +22,7 @@ size, memory sample, batch percentile and both unique and repeated inputs.
 
 1. Use a new candidate number for package changes. Review the changelog, public exports,
    wire vectors, compatibility notes and synthetic fixtures.
-2. Verify neutral SteamCall attribution and scan both source and distributions. Review the
+2. Verify SteamCall package ownership, review commit attribution and scan source and distributions. Review the
    archive contents, Python requirements, MIT license, dependency metadata and hashes.
 3. Build from a clean source revision. Run `python -m build` to build the sdist and a wheel
    from that sdist. Install the wheel with `--no-deps` in a fresh environment and run the test

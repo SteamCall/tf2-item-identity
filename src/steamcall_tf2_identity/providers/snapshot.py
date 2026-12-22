@@ -75,6 +75,7 @@ def _items_game_item_to_dict(item: ItemsGameItem) -> dict[str, Any]:
         "capabilities": item.capabilities,
         "static_attrs": item.static_attrs,
         "attributes": attributes,
+        "prefabs": list(item.prefabs),
     }
 
 
@@ -92,11 +93,15 @@ def _items_game_item_from_dict(raw: dict[str, Any]) -> ItemsGameItem:
         value = raw.get(key)
         return None if value is None else _map(value, _text, convert)
 
+    prefabs = raw.get("prefabs", [])
+    if not isinstance(prefabs, list):
+        raise ParseError("Expected schema prefab list")
     return ItemsGameItem(
         name=_text(raw.get("name", "")),
         capabilities=optional_map("capabilities", _text),
         static_attrs=optional_map("static_attrs", _text),
         attributes=optional_map("attributes", attribute),
+        prefabs=tuple(_text(value) for value in prefabs),
     )
 
 
@@ -131,6 +136,10 @@ def build_memory_provider_snapshot(
             for defindex, item in sorted(provider.items_game_items.items())
         },
         "defindexes_by_name": dict(sorted(provider.defindexes_by_name.items())),
+        "market_defindexes_by_name": dict(sorted(provider.market_defindexes_by_name.items())),
+        "australium_defindexes_by_name": dict(
+            sorted(provider.australium_defindexes_by_name.items())
+        ),
         "qualities_by_name": dict(sorted(provider.qualities_by_name.items())),
         "qualities_by_id": {
             str(key): value for key, value in sorted(provider.qualities_by_id.items())
@@ -191,6 +200,12 @@ def load_memory_provider_from_snapshot(
             snapshot.get("items_game_items", {}), parse_amount, _items_game_item_from_dict
         ),
         defindexes_by_name=_map(snapshot.get("defindexes_by_name", {}), _text, parse_amount),
+        market_defindexes_by_name=_map(
+            snapshot.get("market_defindexes_by_name", {}), _text, parse_amount
+        ),
+        australium_defindexes_by_name=_map(
+            snapshot.get("australium_defindexes_by_name", {}), _text, parse_amount
+        ),
         qualities_by_name=_map(snapshot.get("qualities_by_name", {}), _text, parse_amount),
         qualities_by_id=_map(snapshot.get("qualities_by_id", {}), parse_amount, _text),
         effects_by_name=_map(snapshot.get("effects_by_name", {}), _text, parse_amount),

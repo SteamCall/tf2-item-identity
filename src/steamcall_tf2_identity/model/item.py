@@ -157,6 +157,11 @@ class ItemMeta:
     custom_name: str | None = None
     custom_description: str | None = None
     source: str | None = None
+    market_definition_alias: bool = False
+
+    def __post_init__(self) -> None:
+        if type(self.market_definition_alias) is not bool:
+            raise ValueError("market_definition_alias must be a bool")
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,6 +237,8 @@ class Item:
                     "source": self.meta.source,
                 }
             )
+            if self.meta.market_definition_alias:
+                data["market_definition_alias"] = True
         return data
 
     def to_sku(self, *, include_nonstandard: bool = False) -> str:

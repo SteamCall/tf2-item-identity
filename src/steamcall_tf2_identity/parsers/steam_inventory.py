@@ -41,6 +41,7 @@ class SteamInventoryDescription(TypedDict, total=False):
     classid: str
     instanceid: str
     currency: int
+    defindex: int
     background_color: str
     descriptions: list[SteamInventoryDescriptionEntry]
     icon_url: str
@@ -118,7 +119,7 @@ class SteamInventoryParser(_TypedParser[SteamInventoryResponse, list[EconItem], 
         asset: SteamInventoryAsset,
         description: SteamInventoryDescription,
     ) -> EconItem:
-        return {
+        combined: EconItem = {
             "appid": 440,
             "contextid": str(asset.get("contextid", "")) or None,
             "assetid": str(asset["assetid"]),
@@ -127,9 +128,7 @@ class SteamInventoryParser(_TypedParser[SteamInventoryResponse, list[EconItem], 
             "amount": asset.get("amount", "1"),
             "tradable": parse_flag(description.get("tradable", True)),
             "marketable": parse_flag(description.get("marketable", False)),
-            "market_hash_name": (
-                description.get("market_hash_name", "") or description.get("name", "")
-            ),
+            "market_hash_name": description.get("market_hash_name", ""),
             "icon_url": description.get("icon_url"),
             "icon_url_large": description.get("icon_url_large"),
             "name": description.get("name", ""),
@@ -139,6 +138,9 @@ class SteamInventoryParser(_TypedParser[SteamInventoryResponse, list[EconItem], 
             "tags": self._normalize_tags(description.get("tags", [])),
             "descriptions": self._normalize_descriptions(description.get("descriptions", [])),
         }
+        if "defindex" in description:
+            combined["defindex"] = description["defindex"]
+        return combined
 
     def iter_econ_items(self, raw: SteamInventoryResponse) -> Iterator[EconItem]:
         if not parse_flag(raw.get("success", 1)):

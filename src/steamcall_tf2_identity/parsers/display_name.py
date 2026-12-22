@@ -56,7 +56,7 @@ class DisplayNameParser(BaseParser[str, str, None]):
 
         for candidate in self._iter_candidates(normalized):
             try:
-                parsed = self.market_hash_parser.parse_result(candidate)
+                parsed = self.market_hash_parser.parse_result(candidate, allow_market_alias=False)
             except SchemaLookupError:
                 raise
             except ParseError:
@@ -94,7 +94,7 @@ class DisplayNameParser(BaseParser[str, str, None]):
             return None
 
         try:
-            parsed = self.market_hash_parser.parse_result(candidate)
+            parsed = self.market_hash_parser.parse_result(candidate, allow_market_alias=False)
         except SchemaLookupError:
             raise
         except ParseError:

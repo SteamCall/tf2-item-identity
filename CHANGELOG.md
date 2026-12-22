@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0rc3
+
+- Resolve decorated names using fixed paint kit definitions and applicable War Paint bases
+  from the offline catalog. Preserve distinct candidates when an exact mapping remains ambiguous.
+- Support explicit, qualifier-scoped Australium aliases and separately scoped market aliases.
+  Preserve market alias provenance and restrict those items to coarse identity projections.
+- Read Steam's explicit crafting prohibition and preserve uncraftable name qualifiers in Econ.
+- Keep the i1 wire grammar and existing projection profiles.
+
 ## 1.0.0rc2
 
 - Reject rounded identifiers, malformed scalar GC attributes, duplicate modeled fields and

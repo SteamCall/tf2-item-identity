@@ -121,6 +121,14 @@
     "sku_omissions": []
   },
   {
+    "id": "explicit-crafting-restriction",
+    "input": "i1:205;6;nt;nc",
+    "canonical": "i1:205;6;nc;nt",
+    "variant": "i1:205;6;nc",
+    "sku": "205;6;uncraftable;untradable",
+    "sku_omissions": []
+  },
+  {
     "id": "crate-overflow",
     "input": "i1:5022;6;c4294967296",
     "error": "KeyParseError"

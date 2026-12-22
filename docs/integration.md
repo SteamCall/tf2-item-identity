@@ -58,6 +58,35 @@ Use `MemorySchemaProvider` for an application-supplied catalog or
 once per schema revision. Retain the schema revision alongside observations. The package does
 not fetch a schema. Keep legacy source-specific clients and credentials in your application.
 
+### Resolve aliases with catalog evidence
+
+Give the provider the Valve definition's effective prefab names in
+`ItemsGameItem.prefabs` and its string-valued static attributes in `static_attrs`.
+A fixed decorated definition supplies `paintkit_proto_def_index`. A `paintkit_tool`
+definition identifies a War Paint kit, and a distinct `paintkit_base` definition identifies
+the target weapon by name. Populate `paintkits_by_id` so two kits with the same label can
+be distinguished by the item definition. Conflicting candidates raise `SchemaLookupError`.
+Keep explicit Australium mappings in `australium_defindexes_by_name`. They apply to names
+with the Australium qualifier and leave ordinary unqualified name lookups unchanged.
+
+A reviewed `market_defindexes_by_name` entry applies only to the whole market hash name.
+An exact definition takes precedence. A coarse result sets `item.meta.market_definition_alias`
+and can produce a base, pricing or listing key. Full, variant and trade key generation reject it.
+Store the market scope beside the coarse key. Display names alone cannot authorize this lookup.
+
+```python
+from steamcall_tf2_identity import MemorySchemaProvider, SchemaItem, parse_market_hash_name_result
+
+catalog = MemorySchemaProvider(
+    schema_items={300: SchemaItem(300, "Sample Key"), 301: SchemaItem(301, "Sample Key")},
+    market_defindexes_by_name={"Sample Key": 300},
+)
+result = parse_market_hash_name_result("Sample Key", catalog)
+assert result.item.meta.market_definition_alias
+assert result.item.to_match_key("pricing") == "i1:300;6"
+assert "defindex" in result.unknown_traits
+```
+
 ```python
 from steamcall_tf2_identity import MemorySchemaProvider, SchemaItem, SteamInventoryParser
 
@@ -79,6 +108,8 @@ descriptions, duplicate assets in a context, an unsuccessful response or another
 The `parse_item` entry point reports malformed inputs via `ParseError`.
 Validate the complete page before committing any yielded result.
 Pagination, transport retries, timestamps and owner scopes belong to the caller.
+The Econ adapter recognizes the whole Steam description line `( Not Usable in Crafting )`
+and sets craftability to false. An absent line leaves the existing model default or name qualifier.
 `BptfParser`, `EconParser`, `TF2GCParser` and `TF2APIParser` accept their own source-specific
 records through `parse_item`. Validate source shape before use. `SchemaLookupError` is a
 specialized `ParseError` for recognized traits or names that require an unambiguous schema

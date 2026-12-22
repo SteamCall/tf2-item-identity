@@ -28,6 +28,9 @@ _GENERIC_INPUT_RE = re.compile(r"^(?P<name>.+?) x (?P<qty>[0-9]+)$")
 _OUTPUT_RE = re.compile(r"^Output: (?P<name>.+)$")
 _TARGET_RE = re.compile(r"^Tool Target: (?P<name>.+)$")
 _CRATE_RE = re.compile(r"\bSeries #(?P<series>[0-9]+)\b")
+_UNCRAFTABLE_RE = re.compile(
+    r"(?:Not Usable in Crafting|\(\s*Not Usable in Crafting\s*\))", re.IGNORECASE
+)
 
 
 def _consistent(previous: int | None, observed: int, field: str) -> int:
@@ -96,6 +99,7 @@ class EconParser(BaseParser[EconItem, ItemDraft, None]):
         # Called before applying any structured evidence.
         draft.defindex = core.defindex
         draft.quality = core.quality
+        draft.craftable = core.craftable
         draft.australium = core.australium
         draft.festivized = core.festivized
         draft.killstreak_tier = core.killstreak_tier
@@ -121,7 +125,9 @@ class EconParser(BaseParser[EconItem, ItemDraft, None]):
         )
         if market_hash_name:
             try:
-                parsed_market = self.market_hash_parser.parse_result(market_hash_name)
+                parsed_market = self.market_hash_parser.parse_result(
+                    market_hash_name, allow_market_alias=bool(raw.get("market_hash_name"))
+                )
             except SchemaLookupError:
                 if "defindex" not in raw:
                     raise
@@ -130,8 +136,10 @@ class EconParser(BaseParser[EconItem, ItemDraft, None]):
                 parsed_market = None
             if parsed_market is not None:
                 self._apply_market_hash(draft, parsed_market.item.core)
+                draft.market_definition_alias = parsed_market.item.meta.market_definition_alias
         if "defindex" in raw:
             draft.defindex = parse_amount(raw["defindex"], field="defindex")
+            draft.market_definition_alias = False
         quality_name = categories.get("Quality")
         if quality_name is not None:
             draft.quality = require_schema_id(
@@ -149,6 +157,9 @@ class EconParser(BaseParser[EconItem, ItemDraft, None]):
         for desc in raw.get("descriptions", []):
             value = desc.get("value", "")
             stripped = value.strip()
+            if _UNCRAFTABLE_RE.fullmatch(stripped):
+                draft.craftable = False
+                continue
             if stripped == "The following are the inputs that must be fulfilled.":
                 section = "inputs"
                 continue

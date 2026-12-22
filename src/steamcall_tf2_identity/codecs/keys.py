@@ -8,7 +8,7 @@ from steamcall_tf2_identity.errors import KeyParseError, ParseError
 from steamcall_tf2_identity.model.item import Item, RecipeInput
 from steamcall_tf2_identity.normalize import get_policy, normalize_item
 
-from ..policies import MatchPolicy
+from ..policies import LISTING, PRICING, MatchPolicy
 from ._reader import MAX_LENGTH, read
 
 
@@ -67,6 +67,8 @@ class Keys:
     @classmethod
     def to_full_key(cls, item: Item | Mapping[str, Any]) -> str:
         resolved = cls._coerce_item(item)
+        if resolved.meta.market_definition_alias:
+            raise KeyParseError("A market definition alias requires a pricing or listing key")
         base = cls.to_base_key(resolved)
         extra_parts: list[str] = []
         extra = resolved.extra
@@ -104,6 +106,10 @@ class Keys:
     ) -> str:
         profile = get_policy(policy)
         resolved = normalize_item(cls._coerce_item(item), policy=profile)
+        if resolved.meta.market_definition_alias:
+            if profile not in (PRICING, LISTING):
+                raise KeyParseError("A market definition alias requires a pricing or listing key")
+            return cls.to_base_key(resolved)
         if profile.include_asset_id and resolved.meta.asset_id is None:
             raise KeyParseError("Missing asset reference")
         key = cls.to_full_key(resolved)

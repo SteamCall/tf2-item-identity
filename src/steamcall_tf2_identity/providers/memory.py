@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass, field
 
+from steamcall_tf2_identity._validation import parse_amount
 from steamcall_tf2_identity.enums import QUALITY_IDS_BY_NAME, QUALITY_NAMES
 from steamcall_tf2_identity.errors import SchemaLookupError
 from steamcall_tf2_identity.model.item import SpellRef
@@ -25,6 +27,9 @@ def _normalize_mapping[V](mapping: dict[str, V]) -> dict[str, V]:
 @dataclass(slots=True)
 class MemorySchemaProvider(NullSchemaProvider):
     _ambiguous_names: frozenset[str] = field(init=False, repr=False)
+    _fixed_paintkits: dict[tuple[str, str], set[tuple[int, int]]] = field(init=False, repr=False)
+    _paintkit_bases: dict[str, set[int]] = field(init=False, repr=False)
+    _war_paints: dict[str, set[int]] = field(init=False, repr=False)
     items_game_items: dict[int, ItemsGameItem] = field(default_factory=dict)
     defindexes_by_name: dict[str, int] = field(default_factory=dict)
     qualities_by_name: dict[str, int] = field(default_factory=dict)
@@ -45,6 +50,8 @@ class MemorySchemaProvider(NullSchemaProvider):
     paints_by_name: dict[str, int] = field(default_factory=dict)
     paints_by_id: dict[int, str] = field(default_factory=dict)
     paints_by_color: dict[str, int] = field(default_factory=dict)
+    market_defindexes_by_name: dict[str, int] = field(default_factory=dict)
+    australium_defindexes_by_name: dict[str, int] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.qualities_by_name:
@@ -73,6 +80,50 @@ class MemorySchemaProvider(NullSchemaProvider):
         self.killstreakers_by_name = _normalize_mapping(self.killstreakers_by_name)
         self.paints_by_name = _normalize_mapping(self.paints_by_name)
         self.paints_by_color = _normalize_mapping(self.paints_by_color)
+        self.market_defindexes_by_name = _normalize_mapping(self.market_defindexes_by_name)
+        self.australium_defindexes_by_name = _normalize_mapping(self.australium_defindexes_by_name)
+        self._index_paintkits()
+
+    def _index_paintkits(self) -> None:
+        self._fixed_paintkits = defaultdict(set)
+        self._paintkit_bases = defaultdict(set)
+        self._war_paints = defaultdict(set)
+        for definition, game_item in self.items_game_items.items():
+            item = self.schema_items.get(definition)
+            if item is None:
+                continue
+            name = _normalize_name(item.item_name)
+            static = game_item.static_attrs or {}
+            if "paintkit_proto_def_index" in static:
+                kit = parse_amount(static["paintkit_proto_def_index"], field="schema paint kit")
+                label = self.paintkits_by_id.get(kit)
+                if label:
+                    paint = _normalize_name(label)
+                    self._fixed_paintkits[name, paint].add((definition, kit))
+                    if "paintkit_tool" in game_item.prefabs:
+                        self._war_paints[paint].add(kit)
+            elif "paintkit_base" in game_item.prefabs and "paintkit_tool" not in game_item.prefabs:
+                self._paintkit_bases[name].add(definition)
+
+    def get_decorated_definition(self, paint: str, item_name: str) -> tuple[int, int] | None:
+        """Resolve a unique (definition, paint kit) from catalog paint kit evidence."""
+        paint, name = _normalize_name(paint), _normalize_name(item_name)
+        attached = self._fixed_paintkits.get((name, paint), set())
+        applied = {
+            (definition, kit)
+            for definition in self._paintkit_bases.get(name, ())
+            for kit in self._war_paints.get(paint, ())
+        }
+        candidates = attached | applied
+        if len(candidates) > 1:
+            raise SchemaLookupError("Ambiguous decorated item in schema")
+        return next(iter(candidates), None)
+
+    def get_market_defindex_by_name(self, name: str) -> int | None:
+        return self.market_defindexes_by_name.get(_normalize_name(name))
+
+    def get_australium_defindex_by_name(self, name: str) -> int | None:
+        return self.australium_defindexes_by_name.get(_normalize_name(name))
 
     def get_schema_item_by_defindex(self, defindex: int) -> SchemaItem | None:
         return self.schema_items.get(defindex)
