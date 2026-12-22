@@ -111,6 +111,9 @@ class SteamInventoryParser(_TypedParser[SteamInventoryResponse, list[EconItem], 
             entry_type = entry.get("type")
             if isinstance(entry_type, str):
                 parsed["type"] = entry_type
+            entry_name = entry.get("name")
+            if isinstance(entry_name, str):
+                parsed["name"] = entry_name
             normalized.append(parsed)
         return normalized
 

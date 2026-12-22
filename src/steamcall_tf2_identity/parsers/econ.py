@@ -21,6 +21,7 @@ _FABRICATOR_META_RE = re.compile(r"^\(Killstreaker: (?P<killstreaker>.+), Sheen:
 _FABRICATOR_SHEEN_RE = re.compile(r"^\(Sheen: (?P<sheen>.+)\)$")
 _PAINT_RE = re.compile(r"^Paint Color: (?P<name>.+)$")
 _PART_RE = re.compile(r"^Strange Part: (?P<name>.+)$")
+_STRANGE_COUNTER_RE = re.compile(r"(?P<label>[^():\r\n]+):\s*(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)")
 _SPELL_RE = re.compile(r"^Halloween: (?P<name>.+?)(?: \(.+\))?$")
 _USES_RE = re.compile(r"^(?:This is a limited use item\. )?Uses: (?P<count>[0-9]+)$")
 _CRAFT_RE = re.compile(r"^Input: (?P<qty>[0-9]+) x (?P<name>.+)$")
@@ -50,6 +51,7 @@ class EconDescription(TypedDict, total=False):
     value: str
     color: str
     type: str
+    name: str
 
 
 class EconItem(TypedDict, total=False):
@@ -93,6 +95,32 @@ class EconParser(BaseParser[EconItem, ItemDraft, None]):
                     raise ParseError("Conflicting Econ tags")
                 categories[str(category)] = str(name)
         return categories
+
+    def _part_from_counter(self, item: ItemDraft, line: str) -> int | None:
+        if item.defindex < 0 or item.market_definition_alias:
+            return None
+        if line.startswith("(") and line.endswith(")"):
+            line = line[1:-1]
+        elif item.paintkit_id is None:
+            return None
+        match = _STRANGE_COUNTER_RE.fullmatch(line)
+        if match is None:
+            return None
+        label = match["label"].strip()
+        part = self.schema.get_strange_part_by_score_type(label)
+        if part is None:
+            return None
+        entry = self.schema.get_schema_item_by_defindex(item.defindex)
+        if entry is None or entry.builtin_strange_scores is None:
+            return None
+        normalized = " ".join(label.lower().split())
+        if any(
+            normalized == " ".join(score.lower().split())
+            or part == self.schema.get_strange_part_by_score_type(score)
+            for score in entry.builtin_strange_scores
+        ):
+            return None
+        return part
 
     @staticmethod
     def _apply_market_hash(draft: ItemDraft, core: ItemCore) -> None:
@@ -237,6 +265,15 @@ class EconParser(BaseParser[EconItem, ItemDraft, None]):
                 draft.output_defindex = _consistent(draft.output_defindex, output, "recipe output")
             elif section == "inputs" and (match := _GENERIC_INPUT_RE.match(stripped)):
                 recipe_inputs.append({"quantity": match.group("qty"), "name": match.group("name")})
+            elif (
+                section is None
+                and desc.get("name") == "attribute"
+                and (desc.get("color") or "").lower() == "756b5e"
+                and desc.get("type") in (None, "text")
+            ):
+                part = self._part_from_counter(draft, stripped)
+                if part is not None:
+                    draft.strange_parts.append(part)
         for desc in raw.get("descriptions", []):
             if match := _CRAFT_RE.match(desc.get("value", "")):
                 recipe_inputs.append({"quantity": match.group("qty"), "name": match.group("name")})

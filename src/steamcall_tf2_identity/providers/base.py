@@ -27,6 +27,15 @@ class SchemaItem:
     item_name: str
     proper_name: bool = False
     item_quality: int = 6
+    builtin_strange_scores: tuple[str, ...] | None = None
+
+    def __post_init__(self) -> None:
+        scores = self.builtin_strange_scores
+        if scores is not None and (
+            not isinstance(scores, tuple)
+            or any(not isinstance(score, str) or not score.strip() for score in scores)
+        ):
+            raise ValueError("Expected a tuple of built-in Strange score labels")
 
 
 class SchemaProvider(Protocol):

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "steamcall-tf2-identity"
-version = "1.0.0rc3"
+version = "1.0.0rc4"
 description = "Offline TF2 item identity, IIK v1 and SKU conversion with explicit loss reporting"
 authors = [{name = "SteamCall"}]
 readme = "README.md"

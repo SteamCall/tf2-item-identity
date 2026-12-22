@@ -84,5 +84,12 @@ Replay Steam descriptions with explicit crafting restrictions. They now produce 
 applicable keys. Check rekeys against the source evidence before replacing stored projections.
 The i1 grammar and registered profile field selection stay the same.
 
+## Revalidate rc3 parser output
+
+With reviewed built-in score labels in the schema, `1.0.0rc4` can recover applied Strange
+Parts from Steam counter lines. Reprocess the source descriptions to add `pt-` to affected
+keys and update derived variant mappings. Snapshots that omit built-in score coverage retain
+the previous inference behavior. Counter totals and catalog metadata stay outside i1.
+
 Before stable release, require green supported-Python CI, verified distribution contents,
 no unexplained differences in consumer replay, and a maintainer review of the public surface.

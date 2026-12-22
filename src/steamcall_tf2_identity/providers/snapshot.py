@@ -42,21 +42,28 @@ def _map[K, V](
 
 
 def _schema_item_to_dict(item: SchemaItem) -> dict[str, Any]:
-    return {
+    result: dict[str, Any] = {
         "defindex": item.defindex,
         "item_name": item.item_name,
         "proper_name": item.proper_name,
         "item_quality": item.item_quality,
     }
+    if item.builtin_strange_scores is not None:
+        result["builtin_strange_scores"] = list(item.builtin_strange_scores)
+    return result
 
 
 def _schema_item_from_dict(raw: dict[str, Any]) -> SchemaItem:
     raw = _object(raw)
+    scores = raw.get("builtin_strange_scores")
+    if scores is not None and not isinstance(scores, list):
+        raise ParseError("Expected a list of built-in Strange score labels")
     return SchemaItem(
         defindex=parse_amount(raw.get("defindex"), field="schema definition"),
         item_name=_text(raw.get("item_name")),
         proper_name=parse_flag(raw.get("proper_name", False)),
         item_quality=parse_amount(raw.get("item_quality", 6), field="schema quality"),
+        builtin_strange_scores=None if scores is None else tuple(_text(s) for s in scores),
     )
 
 

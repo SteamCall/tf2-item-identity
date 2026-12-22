@@ -110,6 +110,24 @@ Validate the complete page before committing any yielded result.
 Pagination, transport retries, timestamps and owner scopes belong to the caller.
 The Econ adapter recognizes the whole Steam description line `( Not Usable in Crafting )`
 and sets craftability to false. An absent line leaves the existing model default or name qualifier.
+
+### Strange Parts in Steam descriptions
+
+Populate `SchemaItem.builtin_strange_scores` with the complete reviewed list of possible
+built-in score labels for that definition and source language. Include inherited and implicit
+counters where applicable. Use `None` if that coverage is unknown. An empty tuple represents
+a known empty list. Schema snapshots preserve this distinction.
+
+Econ can use the English `(Score: count)` line and the unparenthesized painted-item form when
+Steam marks the description as a stat attribute, the definition is resolved, and the schema
+provides a part mapping for the score. Built-in labels and their mapped aliases are excluded.
+Restricted scores, such as a score filtered to a map, and ordinary text are left as source
+evidence. The explicit `Strange Part: Name` form remains available for adapters that report
+the part directly. Encoded part IDs identify attachments independently of their counter totals.
+
+Valve's item description generator shares the score rendering across built-in and applied stats.
+The game's item definition and inherited prefabs supply the built-in context.
+[Valve Source SDK 2013](https://github.com/ValveSoftware/source-sdk-2013/blob/20709ee115380dea9bdab5da70243262d25ae1dd/src/game/shared/econ/econ_item_description.cpp#L1137-L1233)
 `BptfParser`, `EconParser`, `TF2GCParser` and `TF2APIParser` accept their own source-specific
 records through `parse_item`. Validate source shape before use. `SchemaLookupError` is a
 specialized `ParseError` for recognized traits or names that require an unambiguous schema

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0rc4
+
+- Recover Strange Parts from canonical Steam stat lines when a resolved item definition has
+  reviewed built-in counter labels and the catalog maps the displayed stat to a part.
+- Preserve the Steam attribute marker across inventory joins. Keep native counters, counter
+  totals, restricted lines and unresolved evidence out of i1.
+- Keep compatibility with name-only schema snapshots and explicitly named Strange Parts.
+
 ## 1.0.0rc3
 
 - Resolve decorated names using fixed paint kit definitions and applicable War Paint bases

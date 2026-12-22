@@ -129,6 +129,14 @@
     "sku_omissions": []
   },
   {
+    "id": "attached-parts-without-counter-totals",
+    "input": "i1:447;11@pt-6004,6001,6001",
+    "canonical": "i1:447;11@pt-6001,6004",
+    "variant": "i1:447;11@pt-6001,6004",
+    "sku": "447;11",
+    "sku_omissions": ["strange_parts"]
+  },
+  {
     "id": "crate-overflow",
     "input": "i1:5022;6;c4294967296",
     "error": "KeyParseError"
