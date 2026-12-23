@@ -147,6 +147,10 @@ def build_memory_provider_snapshot(
         "australium_defindexes_by_name": dict(
             sorted(provider.australium_defindexes_by_name.items())
         ),
+        "recipe_outputs_by_target": {
+            str(recipe): {str(target): output for target, output in sorted(targets.items())}
+            for recipe, targets in sorted(provider.recipe_outputs_by_target.items())
+        },
         "qualities_by_name": dict(sorted(provider.qualities_by_name.items())),
         "qualities_by_id": {
             str(key): value for key, value in sorted(provider.qualities_by_id.items())
@@ -212,6 +216,11 @@ def load_memory_provider_from_snapshot(
         ),
         australium_defindexes_by_name=_map(
             snapshot.get("australium_defindexes_by_name", {}), _text, parse_amount
+        ),
+        recipe_outputs_by_target=_map(
+            snapshot.get("recipe_outputs_by_target", {}),
+            parse_amount,
+            lambda targets: _map(targets, parse_amount, parse_amount),
         ),
         qualities_by_name=_map(snapshot.get("qualities_by_name", {}), _text, parse_amount),
         qualities_by_id=_map(snapshot.get("qualities_by_id", {}), parse_amount, _text),

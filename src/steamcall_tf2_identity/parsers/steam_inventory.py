@@ -7,6 +7,7 @@ from steamcall_tf2_identity.errors import ParseError
 from steamcall_tf2_identity.model.item import Item
 from steamcall_tf2_identity.parsers.base import _TypedParser
 from steamcall_tf2_identity.parsers.econ import (
+    EconAction,
     EconDescription,
     EconItem,
     EconParser,
@@ -48,6 +49,7 @@ class SteamInventoryDescription(TypedDict, total=False):
     instanceid: str
     currency: int
     defindex: int
+    actions: list[EconAction]
     background_color: str
     descriptions: list[SteamInventoryDescriptionEntry]
     icon_url: str
@@ -139,6 +141,7 @@ class SteamInventoryParser(_TypedParser[SteamInventoryResponse, list[EconItem], 
             "type": description.get("type", ""),
             "tags": self._normalize_tags(description.get("tags", [])),
             "descriptions": self._normalize_descriptions(description.get("descriptions", [])),
+            "actions": description.get("actions", []),
         }
         if "defindex" in description:
             combined["defindex"] = description["defindex"]

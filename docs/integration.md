@@ -38,6 +38,51 @@ assert decoded.ignored_token_count == 0
 `unknown_traits` describes fields outside the decoded SKU representation. Track the producer's
 actual field coverage separately, including optional SKU fields a producer may leave out.
 
+### Project a Killstreak Kit Fabricator to a market SKU
+
+Call `EconParser.project_fabricator_sku(econ_item)` for the 27 reviewed weapon names at each
+of the Specialized and Professional Killstreak tiers. For a Steam Inventory page, use
+`SteamInventoryParser.iter_econ_items` to join the assets and descriptions, then project
+the eligible records with its `econ_parser`. The projection requires the corresponding
+Fabricator definition from the Steam Wiki action or an explicit source definition, plus an
+official recipe output line matching the exact market hash name.
+
+| Fabricator tier | Source definition | Output kit | Example SKU for Bat |
+| --- | ---: | ---: | --- |
+| Specialized | 20002 | 6523 | `20002;6;kt-2;td-190;od-6523;oq-6` |
+| Professional | 20003 | 6526 | `20003;6;kt-3;td-190;od-6526;oq-6` |
+
+The result reports `target_defindex` in `inferred_fields`. The target follows the reviewed
+market convention. `omitted_fields` reports observed fields missing from the result, including
+recipe quantities, killstreaker, sheen, remaining uses and lot quantity when present. Craft and
+trade flags are preserved. Use the standard Econ parser for exact IIKs and keep projected SKUs
+under a separate market profile with their inference metadata.
+
+The target mappings for each tier were checked against the public Valve output pool and
+against archived Econ descriptions in three SKU implementations. [Valve item dictionary](https://github.com/SteamTracking/GameTracking-TF2/blob/1d60ce22623fffbb831bfa9a47a04d8d6273ca42/tf/scripts/items/items_game.txt) · [TF2Autobot Fabricator lookup](https://github.com/TF2Autobot/tf2autobot/blob/1cd6ca2deb80c2f10ab0d62bd3b8e3c606c2be3d/src/lib/extend/item/getSKU.ts#L290-L303) · [tf2-item-format](https://github.com/glencoco1337/node-tf2-item-format/blob/9e4ed8744c095e87718958b74475fbe4d78b8e85/src/static/schema.ts#L175-L194) · [tf2items](https://github.com/juice789/tf2items/blob/110b1af6fa182aed20ba062f7880cbf541cd511e/fromEconItem.js#L180-L213)
+
+### Project a Kit or Chemistry Set to a market SKU
+
+`EconParser.project_market_sku(econ_item)` also accepts the reviewed Fabricators, 27 reviewed
+Kit targets per tier and five reviewed Collector's Chemistry Set outputs. Kit projections
+require the generic shell from Steam and a matching official `This Killstreak Kit can be
+applied to …` line. The SKU retains the source shell and eligibility flags. For example,
+Steam lists `Killstreak Rocket Launcher Kit` by its market hash name. Backpack.tf uses
+price index `1-205`, and PriceDB uses `6527;6;uncraftable;kt-1;td-205`. [Steam listing](https://steamcommunity.com/market/listings/440/Killstreak%20Rocket%20Launcher%20Kit) · [Backpack.tf price index](https://backpack.tf/stats/Unique/Killstreak%20Kit/Tradable/Non-Craftable/1-205) · [PriceDB SKU](https://pricedb.io/item/6527%3B6%3Buncraftable%3Bkt-1%3Btd-205)
+
+The common market SKU groups by the confirmed target convention and reports observed Sheen
+and Killstreaker in `omitted_fields`. Some venues use SKUs that include those traits for
+effect-specific offers. Preserve the observed traits when comparing those offers. [Marketplace.tf Professional Pistol Kit](https://marketplace.tf/items/tf2/6526%3B6%3Buncraftable%3Bkt-3%3Bks-1%3Bke-2002%3Btd-209)
+
+Chemistry Sets require a matching official recipe output line. Collector's sets use a reviewed
+output with quality `14`. Strangifier sets require an existing `recipe_outputs_by_target`
+entry for the source definition and target, with generic output `6522`. The projection omits
+ingredient requirements and reports their presence in `omitted_fields`, so it works when
+the ingredient names are ambiguous. It retains the Steam definition for the corresponding
+series. For example, the Professor Speks series #2 set uses `20005;6;td-343;od-6522;oq-6`
+in this projection, as on Marketplace.tf. Backpack.tf groups its recipe output with
+price index `6522-6-343`. [Marketplace.tf Strangifier set](https://marketplace.tf/items/tf2/20005%3B6%3Btd-343%3Bod-6522%3Boq-6) · [Backpack.tf recipe price index](https://backpack.tf/stats/Unique/Chemistry%20Set/Tradable/Craftable/6522-6-343)
+
 ## Public interfaces
 
 | Interface | Use |
@@ -108,17 +153,34 @@ assert [item.to_full_key() for item in parser.iter_items(page)] == ["i1:18;6"]
 `KeyError` on a missing description in the low-level iterator and `ParseError` for conflicting
 descriptions, duplicate assets in a context, an unsuccessful response or another game.
 The `parse_item` entry point reports malformed inputs via `ParseError`.
+When Steam supplies an `Item Wiki Page...` action pointing to its canonical TF2 Wiki redirect,
+both Steam adapters use the numeric definition in the link. The lookup is local. Conflicting
+Wiki actions or conflicts with an explicit `defindex` raise `ParseError`. The schema and the
+other observed fields still determine the supported traits and recipe targets.
+For a verified Strangifier chemistry set, a snapshot may supply a
+`recipe_outputs_by_target` entry keyed by recipe definition and then target definition.
+Econ requires the output line to agree with the confirmed target and result before using
+that entry. Ingredient names still require independent unambiguous resolution.
+Steam renders the remaining ingredient quantities. GC and TF2 API can supply original
+requirements, so compare those fields only with matching recipe-progress evidence.
 Validate the complete page before committing any yielded result.
 Pagination, transport retries, timestamps and owner scopes belong to the caller.
 The Econ adapter recognizes the whole Steam description line `( Not Usable in Crafting )`.
 The combined line `( Not Tradable, Marketable, or Usable in Crafting )` also sets tradability
 to false. A contradictory explicit tradability flag raises `ParseError`.
+Official loaner and non-economy restriction lines also prohibit trading and crafting. The
+official `Festivized` attribute sets the corresponding flag. Loot descriptions mentioning a
+series of possible drops do not supply a crate series.
 
 Both Steam adapters skip case-wide loot effect lists headed `Case Global Unusual Effect(s)`
 when determining an item's effect. Entries marked `usertext` never supply identity fields.
 If the market hash name and description supply no series number, provide the Valve definition's
 `set supply crate series` in `ItemsGameItem.static_attrs`. The adapters use it only for a
 resolved definition. A catalog without that attribute leaves an unreported series unknown.
+When a Steam market name includes the series and several catalog definitions share the item
+name, the memory provider can resolve a unique definition with that static series. Supply
+the definition's verified series through the same snapshot attribute. Missing or competing
+matches retain the unresolved outcome.
 
 ### Strange Parts in Steam descriptions
 
@@ -155,6 +217,24 @@ Supply the original GC origin and flags. To qualify a store purchase for craftin
 purchase-time flag and the effective `can_craft_if_purchased` capability from the Valve schema.
 The GC adapter evaluates permanent trade restrictions and item expiry or loaner evidence.
 Use the source's trade-lock timestamp and observation time to evaluate a temporary trade hold.
+
+### Handle conflicting Econ eligibility
+
+The official `Loaner` restriction can conflict with positive Steam Inventory trade and market
+flags. The exact Econ parser rejects this conflict. Keep the affected asset reference and
+the reason for review. A shared item name, class or numeric origin gives no independent
+evidence about an individual asset. GC uses the quest loaner attributes and expiry to detect
+temporary items. A confirmed Steam Market listing shows market eligibility at the time of the
+listing. Trading bots need current trade eligibility for the specific asset and must check
+for a trade hold before acting. [Valve GC eligibility rules](https://github.com/ValveSoftware/source-sdk-2013/blob/20709ee115380dea9bdab5da70243262d25ae1dd/src/game/shared/econ/econ_item_interface.cpp#L1312-L1345)
+
+For per-asset error handling, iterate over `SteamInventoryParser.iter_econ_items(page)` and
+catch `ParseError` around each `econ_parser.parse_item(record)` call. Keep schema or page
+failures separate from item failures. For market coverage, try `project_market_sku(record)`
+on the reviewed tool families and record `inferred_fields` and `omitted_fields` with the
+projected SKU. Treat that SKU as a price lookup and require separately verified item properties
+and eligibility before sending a trade. For an inventory page join failure, retry or quarantine
+the page with its source reference, even if an iterator yielded earlier records.
 
 ## Repeated reads and upgrades
 

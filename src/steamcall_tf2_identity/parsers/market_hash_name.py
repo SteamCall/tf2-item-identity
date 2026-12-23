@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, replace
 
+from steamcall_tf2_identity._validation import parse_amount
 from steamcall_tf2_identity.enums import KILLSTREAK_TIER_NAMES, WEAR_IDS_BY_NAME
 from steamcall_tf2_identity.errors import ParseError, SchemaLookupError
 from steamcall_tf2_identity.model.draft import ItemDraft
@@ -69,12 +71,12 @@ class MarketHashNameParser(BaseParser[str, str, None]):
         return self.parse_result(extracted).item
 
     def parse_result(
-        self, raw: str, *, allow_market_alias: bool = True
+        self, raw: str, *, allow_market_alias: bool = True, definition_hint: int | None = None
     ) -> MarketHashNameParseResult:
         normalized = self.extract(raw)
         draft = ItemDraft(source="market_hash_name")
         try:
-            parsed = self._parse_with_state(normalized, draft, [512])
+            parsed = self._parse_with_state(normalized, draft, [512], definition_hint)
         except SchemaLookupError:
             parsed = self._market_alias(normalized, draft) if allow_market_alias else None
             if parsed is None:
@@ -107,22 +109,29 @@ class MarketHashNameParser(BaseParser[str, str, None]):
     def _name_splits(name: str) -> list[tuple[str, str]]:
         return [(name[:index], name[index + 1 :]) for index, ch in enumerate(name) if ch == " "]
 
-    def _parse_with_state(self, name: str, draft: ItemDraft, budget: list[int]) -> ItemDraft | None:
+    def _parse_with_state(
+        self, name: str, draft: ItemDraft, budget: list[int], definition_hint: int | None = None
+    ) -> ItemDraft | None:
         if budget[0] == 0:
             raise ParseError("Name has too many candidate interpretations")
         budget[0] -= 1
         working, draft = self._strip_suffixes(name, draft)
 
-        tool = self._try_parse_tool(working, draft, budget)
+        tool = self._try_parse_tool(working, draft, budget, definition_hint)
         if tool is not None:
             return tool
 
-        direct = self._resolve_direct_name(working, draft)
+        direct = self._resolve_direct_name(working, draft, definition_hint)
         if direct is not None:
             return direct
 
+        if definition_hint is not None and draft.wear is not None:
+            hinted = self._resolve_hinted_decorated_name(working, draft, definition_hint)
+            if hinted is not None:
+                return hinted
+
         for next_name, next_draft in self._prefix_branches(working, draft):
-            resolved = self._parse_with_state(next_name, next_draft, budget)
+            resolved = self._parse_with_state(next_name, next_draft, budget, definition_hint)
             if resolved is not None:
                 return resolved
         decorated = self._resolve_decorated_name(working, draft)
@@ -181,20 +190,32 @@ class MarketHashNameParser(BaseParser[str, str, None]):
         return fallback if found is None else found
 
     def _try_parse_tool(
-        self, working: str, draft: ItemDraft, budget: list[int]
+        self, working: str, draft: ItemDraft, budget: list[int], definition_hint: int | None
     ) -> ItemDraft | None:
         lowered = working.lower()
         if lowered.endswith(" strangifier chemistry set"):
             target_name = working[: -len(" Strangifier Chemistry Set")].strip()
             state = replace(draft)
-            state.defindex = self._tool_definition("Strangifier Chemistry Set", 20005)
+            state.defindex = (
+                definition_hint
+                if definition_hint is not None
+                else self._tool_definition("Strangifier Chemistry Set", 20005)
+            )
             state.quality = 6
-            state.output_defindex = self._tool_definition("Strangifier", 6522)
             state.output_quality = 6
             if target_name:
                 state.target_defindex = self._resolve_nested_defindex(target_name, budget)
                 if state.target_defindex is None:
                     return None
+            lookup = getattr(self.schema, "get_recipe_output_definition", None)
+            if (
+                definition_hint is not None
+                and state.target_defindex is not None
+                and lookup is not None
+            ):
+                state.output_defindex = lookup(definition_hint, state.target_defindex)
+            if state.output_defindex is None:
+                state.output_defindex = self._tool_definition("Strangifier", 6522)
             return state
 
         if lowered.endswith(" chemistry set"):
@@ -205,7 +226,11 @@ class MarketHashNameParser(BaseParser[str, str, None]):
                 if output_defindex is None:
                     return None
                 state = replace(draft)
-                state.defindex = self._tool_definition("Chemistry Set", 20006)
+                state.defindex = (
+                    definition_hint
+                    if definition_hint is not None
+                    else self._tool_definition("Chemistry Set", 20006)
+                )
                 state.quality = 6
                 state.output_defindex = output_defindex
                 quality = self.schema.get_quality_by_name("Collector's")
@@ -220,7 +245,11 @@ class MarketHashNameParser(BaseParser[str, str, None]):
             if target_defindex is None:
                 return None
             state = replace(draft)
-            state.defindex = self._tool_definition("Unusualifier", 9258, working)
+            state.defindex = (
+                definition_hint
+                if definition_hint is not None
+                else self._tool_definition("Unusualifier", 9258, working)
+            )
             state.quality = 5
             state.target_defindex = target_defindex
             return state
@@ -229,11 +258,15 @@ class MarketHashNameParser(BaseParser[str, str, None]):
             target_name = working[: -len(" Strangifier")].strip()
             if not target_name:
                 return None
-            target_defindex = self._resolve_nested_defindex(target_name, budget)
+            target_defindex = self._resolve_tool_target(target_name, budget, definition_hint)
             if target_defindex is None:
                 return None
             state = replace(draft)
-            state.defindex = self._tool_definition("Strangifier", 6522, working)
+            state.defindex = (
+                definition_hint
+                if definition_hint is not None
+                else self._tool_definition("Strangifier", 6522, working)
+            )
             state.quality = 6
             state.target_defindex = target_defindex
             return state
@@ -245,9 +278,13 @@ class MarketHashNameParser(BaseParser[str, str, None]):
             if tier_state.killstreak_tier == 0:
                 return None
             state = replace(tier_state)
-            state.defindex = self._tool_definition(
-                f"{KILLSTREAK_TIER_NAMES[state.killstreak_tier]} Kit Fabricator",
-                _KIT_FABRICATOR_DEFINDEX_BY_TIER[state.killstreak_tier],
+            state.defindex = (
+                definition_hint
+                if definition_hint is not None
+                else self._tool_definition(
+                    f"{KILLSTREAK_TIER_NAMES[state.killstreak_tier]} Kit Fabricator",
+                    _KIT_FABRICATOR_DEFINDEX_BY_TIER[state.killstreak_tier],
+                )
             )
             state.quality = 6
             state.output_defindex = _KILLSTREAK_OUTPUT_BY_TIER[state.killstreak_tier]
@@ -258,7 +295,38 @@ class MarketHashNameParser(BaseParser[str, str, None]):
                     return None
             return state
 
+        if definition_hint is not None and lowered.endswith(" kit"):
+            state = replace(draft)
+            target_name = self._strip_killstreak_prefix(working[:-4].strip(), state)
+            if state.killstreak_tier and target_name:
+                entry = self.schema.get_schema_item_by_defindex(definition_hint)
+                if entry is not None and self._fold_hinted_name(
+                    entry.item_name
+                ) == self._fold_hinted_name(f"{target_name} Kit"):
+                    return None
+                state.target_defindex = self._resolve_tool_target(
+                    target_name, budget, definition_hint
+                )
+                if state.target_defindex is None:
+                    raise SchemaLookupError("No schema mapping for observed tool target")
+                state.defindex = definition_hint
+                state.quality = 6
+                return state
         return None
+
+    def _resolve_tool_target(
+        self, target: str, budget: list[int], definition_hint: int | None
+    ) -> int | None:
+        if definition_hint is not None:
+            entry = self.schema.get_items_game_item_by_defindex(definition_hint)
+            if entry is not None:
+                static = (entry.static_attrs or {}).get("tool target item")
+                if static is not None:
+                    return parse_amount(static, field="catalog tool target")
+                attribute = (entry.attributes or {}).get("tool target item")
+                if attribute is not None:
+                    return parse_amount(attribute.value, field="catalog tool target")
+        return self._resolve_nested_defindex(target, budget)
 
     def _strip_killstreak_prefix(self, name: str, draft: ItemDraft) -> str:
         sorted_tiers = sorted(KILLSTREAK_TIER_NAMES.items(), key=lambda item: -len(item[1]))
@@ -278,15 +346,52 @@ class MarketHashNameParser(BaseParser[str, str, None]):
         self._finalize(nested)
         return nested.defindex
 
-    def _resolve_direct_name(self, working: str, draft: ItemDraft) -> ItemDraft | None:
+    @staticmethod
+    def _fold_hinted_name(name: str) -> str:
+        words = " ".join(name.casefold().split()).removeprefix("the ")
+        return "".join(
+            char for char in unicodedata.normalize("NFD", words) if not unicodedata.combining(char)
+        )
+
+    def _resolve_direct_name(
+        self, working: str, draft: ItemDraft, definition_hint: int | None
+    ) -> ItemDraft | None:
+        if definition_hint is not None:
+            entry = self.schema.get_schema_item_by_defindex(definition_hint)
+            if entry is not None and self._fold_hinted_name(working) == self._fold_hinted_name(
+                entry.item_name
+            ):
+                return replace(draft, defindex=definition_hint)
         if draft.australium:
             lookup = getattr(self.schema, "get_australium_defindex_by_name", None)
             if lookup is not None and (definition := lookup(working)) is not None:
+                return replace(draft, defindex=definition)
+        if draft.crate_series is not None:
+            lookup = getattr(self.schema, "get_crate_definition", None)
+            if (
+                lookup is not None
+                and (definition := lookup(working, draft.crate_series)) is not None
+            ):
                 return replace(draft, defindex=definition)
         direct = self.schema.get_defindex_by_name(working)
         if direct is not None:
             return replace(draft, defindex=direct)
         return None
+
+    def _resolve_hinted_decorated_name(
+        self, working: str, draft: ItemDraft, definition: int
+    ) -> ItemDraft | None:
+        lookup = getattr(self.schema, "get_decorated_definition_with_hint", None)
+        if lookup is None:
+            return None
+        kits = {
+            kit
+            for paint, name in self._name_splits(working)
+            if (kit := lookup(paint, name, definition)) is not None
+        }
+        if len(kits) > 1:
+            raise SchemaLookupError("Ambiguous decorated name split")
+        return replace(draft, defindex=definition, paintkit_id=kits.pop()) if kits else None
 
     def _resolve_decorated_name(self, working: str, draft: ItemDraft) -> ItemDraft | None:
         splits = self._name_splits(working)

@@ -153,6 +153,61 @@
     "sku_omissions": ["craft_number"]
   },
   {
+    "id": "confirmed-munition-series",
+    "input": "i1:5803;6;c92",
+    "canonical": "i1:5803;6;c92",
+    "variant": "i1:5803;6;c92",
+    "sku": "5803;6;c92",
+    "sku_omissions": []
+  },
+  {
+    "id": "confirmed-killstreak-kit-target",
+    "input": "i1:6526;6;kt-3;td-298",
+    "canonical": "i1:6526;6;kt-3;td-298",
+    "variant": "i1:6526;6;kt-3;td-298",
+    "sku": "6526;6;kt-3;td-298"
+  },
+  {
+    "id": "confirmed-strangifier-recipe-output",
+    "input": "i1:20005;6;td-343;od-6522;oq-6@ri-44~6~2~x",
+    "canonical": "i1:20005;6;td-343;od-6522;oq-6@ri-44~6~2~x",
+    "variant": "i1:20005;6;td-343;od-6522;oq-6@ri-44~6~2~x",
+    "sku": "20005;6;td-343;od-6522;oq-6",
+    "sku_omissions": ["recipe_inputs"]
+  },
+  {
+    "id": "specialized-fabricator-with-observed-target-and-sheen",
+    "input": "i1:20002;6;kt-2;td-17;od-6523;oq-6@ks-7;ur-1",
+    "canonical": "i1:20002;6;kt-2;td-17;od-6523;oq-6@ks-7;ur-1",
+    "variant": "i1:20002;6;kt-2;td-17;od-6523;oq-6@ks-7",
+    "sku": "20002;6;kt-2;ks-7;td-17;od-6523;oq-6",
+    "sku_omissions": ["uses_remaining"]
+  },
+  {
+    "id": "professional-fabricator-with-observed-target-and-effects",
+    "input": "i1:20003;6;kt-3;td-17;od-6526;oq-6@ks-7;ke-2004;ur-1",
+    "canonical": "i1:20003;6;kt-3;td-17;od-6526;oq-6@ks-7;ke-2004;ur-1",
+    "variant": "i1:20003;6;kt-3;td-17;od-6526;oq-6@ks-7;ke-2004",
+    "sku": "20003;6;kt-3;ks-7;ke-2004;td-17;od-6526;oq-6",
+    "sku_omissions": ["uses_remaining"]
+  },
+  {
+    "id": "basic-kit-with-observed-target-and-uses",
+    "input": "i1:6527;6;nc;kt-1;td-190@ur-1",
+    "canonical": "i1:6527;6;nc;kt-1;td-190@ur-1",
+    "variant": "i1:6527;6;nc;kt-1;td-190",
+    "sku": "6527;6;uncraftable;kt-1;td-190",
+    "sku_omissions": ["uses_remaining"]
+  },
+  {
+    "id": "collectors-chemistry-set-with-observed-recipe",
+    "input": "i1:20006;6;od-810;oq-14@ri-810~6~200~x",
+    "canonical": "i1:20006;6;od-810;oq-14@ri-810~6~200~x",
+    "variant": "i1:20006;6;od-810;oq-14@ri-810~6~200~x",
+    "sku": "20006;6;od-810;oq-14",
+    "sku_omissions": ["recipe_inputs"]
+  },
+  {
     "id": "crate-overflow",
     "input": "i1:5022;6;c4294967296",
     "error": "KeyParseError"

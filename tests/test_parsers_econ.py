@@ -1,6 +1,14 @@
 from __future__ import annotations
 
-from steamcall_tf2_identity import EconParser, MemorySchemaProvider, SpellRef, TF2GCParser
+import pytest
+
+from steamcall_tf2_identity import (
+    EconParser,
+    MemorySchemaProvider,
+    ParseError,
+    SpellRef,
+    TF2GCParser,
+)
 from steamcall_tf2_identity.providers import ItemsGameItem, SchemaItem
 
 
@@ -19,6 +27,104 @@ def test_econ_parser_basic_item(sample_schema) -> None:
 
     assert parsed.core.defindex == 5021
     assert parsed.core.quality == 6
+
+
+def test_econ_validates_wiki_action_defindex_and_does_not_follow_links(sample_schema) -> None:
+    parser = EconParser(sample_schema)
+    action = {
+        "name": "Item Wiki Page...",
+        "link": "http://wiki.teamfortress.com/scripts/itemredirect.php?id=205",
+    }
+    item = parser.parse_item(
+        {"market_hash_name": "Professional Killstreak Rocket Launcher", "actions": [action]}
+    )
+    assert item.to_full_key() == "i1:205;6;kt-3"
+    with pytest.raises(ParseError, match="Conflicting defindex evidence"):
+        parser.parse_item({"defindex": 18, "actions": [action]})
+    ambiguous = {**action, "link": action["link"] + "&id=18"}
+    with pytest.raises(ParseError, match="Expected one Wiki action definition"):
+        parser.parse_item({"defindex": 205, "actions": [ambiguous]})
+    unrelated = {
+        **action,
+        "link": action["link"].replace("wiki.teamfortress.com", "example.invalid"),
+    }
+    item = parser.parse_item(
+        {"market_hash_name": "Mann Co. Supply Crate Key", "actions": [unrelated]}
+    )
+    assert item.core.defindex == 5021
+
+
+def test_econ_preserves_kit_definition_and_resolves_unambiguous_target(sample_schema) -> None:
+    item = EconParser(sample_schema).parse_item(
+        {
+            "market_hash_name": "Professional Killstreak Iron Curtain Kit",
+            "actions": [
+                {
+                    "name": "Item Wiki Page...",
+                    "link": (
+                        "http://wiki.teamfortress.com/scripts/itemredirect.php?id=6526&lang=en_US"
+                    ),
+                }
+            ],
+        }
+    )
+    assert item.to_full_key() == "i1:6526;6;kt-3;td-298"
+
+
+def test_econ_does_not_treat_a_cosmetic_named_kit_as_an_applicable_tool() -> None:
+    schema = MemorySchemaProvider(schema_items={938: SchemaItem(938, "Coffin Kit")})
+    item = EconParser(schema).parse_item(
+        {
+            "market_hash_name": "Unusual Specialized Killstreak Coffin Kit",
+            "actions": [
+                {
+                    "name": "Item Wiki Page...",
+                    "link": (
+                        "http://wiki.teamfortress.com/scripts/itemredirect.php?id=938&lang=en_US"
+                    ),
+                }
+            ],
+        }
+    )
+    assert item.to_full_key() == "i1:938;5;kt-2"
+
+
+def test_econ_does_not_read_crate_series_from_the_loot_list(sample_schema) -> None:
+    raw = {
+        "defindex": 5738,
+        "descriptions": [{"value": "or an Exceedingly Rare Series #3 Unusual Hat!"}],
+    }
+    assert EconParser(sample_schema).parse_item(raw).core.crate_series is None
+    raw["descriptions"].append({"value": " Crate Series #87 "})
+    assert EconParser(sample_schema).parse_item(raw).core.crate_series == 87
+
+
+@pytest.mark.parametrize("entry_type", ["text", "usertext"])
+def test_econ_reads_festivized_from_the_steam_attribute_only(sample_schema, entry_type) -> None:
+    item = EconParser(sample_schema).parse_item(
+        {
+            "defindex": 205,
+            "descriptions": [{"value": "Festivized", "type": entry_type}],
+        }
+    )
+    assert item.core.festivized == (entry_type == "text")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "( Loaner - Cannot be traded, marketed, crafted, or modified )",
+        "( Not Tradable, Marketable, Usable in Crafting, or Gift Wrappable )",
+    ],
+)
+def test_econ_respects_steam_non_economy_and_loaner_lines(sample_schema, line) -> None:
+    parser = EconParser(sample_schema)
+    raw = {"defindex": 205, "descriptions": [{"value": line}]}
+    assert parser.parse_item(raw).to_full_key() == "i1:205;6;nc;nt"
+    with pytest.raises(ParseError, match="Conflicting tradability evidence"):
+        parser.parse_item({**raw, "tradable": True})
+    custom = {"defindex": 205, "descriptions": [{"value": line, "type": "usertext"}]}
+    assert parser.parse_item(custom).to_full_key() == "i1:205;6"
 
 
 def test_econ_parser_decorated_item_with_descriptions(sample_schema) -> None:

@@ -27,6 +27,7 @@ def _normalize_mapping[V](mapping: dict[str, V]) -> dict[str, V]:
 @dataclass(slots=True)
 class MemorySchemaProvider(NullSchemaProvider):
     _ambiguous_names: frozenset[str] = field(init=False, repr=False)
+    _crate_definitions: dict[tuple[str, int], set[int]] = field(init=False, repr=False)
     _fixed_paintkits: dict[tuple[str, str], set[tuple[int, int]]] = field(init=False, repr=False)
     _paintkit_bases: dict[str, set[int]] = field(init=False, repr=False)
     _war_paints: dict[str, set[int]] = field(init=False, repr=False)
@@ -52,6 +53,7 @@ class MemorySchemaProvider(NullSchemaProvider):
     paints_by_color: dict[str, int] = field(default_factory=dict)
     market_defindexes_by_name: dict[str, int] = field(default_factory=dict)
     australium_defindexes_by_name: dict[str, int] = field(default_factory=dict)
+    recipe_outputs_by_target: dict[int, dict[int, int]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.qualities_by_name:
@@ -82,7 +84,44 @@ class MemorySchemaProvider(NullSchemaProvider):
         self.paints_by_color = _normalize_mapping(self.paints_by_color)
         self.market_defindexes_by_name = _normalize_mapping(self.market_defindexes_by_name)
         self.australium_defindexes_by_name = _normalize_mapping(self.australium_defindexes_by_name)
+        for recipe, targets in self.recipe_outputs_by_target.items():
+            for target, output in targets.items():
+                if not all(
+                    definition in self.schema_items for definition in (recipe, target, output)
+                ):
+                    raise SchemaLookupError("Unknown definition in recipe output mapping")
+        self._crate_definitions = defaultdict(set)
+        for definition, game_item in self.items_game_items.items():
+            crate = self.schema_items.get(definition)
+            if crate is None:
+                continue
+            name = _normalize_name(crate.item_name)
+            series = (game_item.static_attrs or {}).get("set supply crate series")
+            if (
+                name in self._ambiguous_names
+                and name not in self.defindexes_by_name
+                and series is not None
+            ):
+                key = name, parse_amount(series, field="schema crate series")
+                self._crate_definitions[key].add(definition)
         self._index_paintkits()
+
+    def get_recipe_output_definition(self, recipe: int, target: int) -> int | None:
+        """Return a catalog-confirmed output for the specific recipe and target."""
+        targets = self.recipe_outputs_by_target.get(recipe)
+        return targets.get(target) if targets is not None else None
+
+    def get_crate_definition(self, name: str, series: int) -> int | None:
+        """Use a catalog series to disambiguate definitions with the same item name."""
+        normalized = _normalize_name(name)
+        candidates = self._crate_definitions.get((normalized, series))
+        if candidates is None and normalized.startswith("the "):
+            candidates = self._crate_definitions.get((normalized[4:], series))
+        if not candidates:
+            return None
+        if len(candidates) > 1:
+            raise SchemaLookupError("Ambiguous crate series in schema")
+        return next(iter(candidates))
 
     def _index_paintkits(self) -> None:
         self._fixed_paintkits = defaultdict(set)
@@ -105,8 +144,7 @@ class MemorySchemaProvider(NullSchemaProvider):
             elif "paintkit_base" in game_item.prefabs and "paintkit_tool" not in game_item.prefabs:
                 self._paintkit_bases[name].add(definition)
 
-    def get_decorated_definition(self, paint: str, item_name: str) -> tuple[int, int] | None:
-        """Resolve a unique (definition, paint kit) from catalog paint kit evidence."""
+    def _decorated_candidates(self, paint: str, item_name: str) -> set[tuple[int, int]]:
         paint, name = _normalize_name(paint), _normalize_name(item_name)
         attached = self._fixed_paintkits.get((name, paint), set())
         applied = {
@@ -114,9 +152,25 @@ class MemorySchemaProvider(NullSchemaProvider):
             for definition in self._paintkit_bases.get(name, ())
             for kit in self._war_paints.get(paint, ())
         }
-        candidates = attached | applied
+        return attached | applied
+
+    def get_decorated_definition(self, paint: str, item_name: str) -> tuple[int, int] | None:
+        """Resolve a unique (definition, paint kit) from catalog paint kit evidence."""
+        candidates = self._decorated_candidates(paint, item_name)
         if len(candidates) > 1:
             raise SchemaLookupError("Ambiguous decorated item in schema")
+        return next(iter(candidates), None)
+
+    def get_decorated_definition_with_hint(
+        self, paint: str, item_name: str, definition: int
+    ) -> int | None:
+        candidates = {
+            kit
+            for candidate, kit in self._decorated_candidates(paint, item_name)
+            if candidate == definition
+        }
+        if len(candidates) > 1:
+            raise SchemaLookupError("Ambiguous paint kit for confirmed definition")
         return next(iter(candidates), None)
 
     def get_market_defindex_by_name(self, name: str) -> int | None:
