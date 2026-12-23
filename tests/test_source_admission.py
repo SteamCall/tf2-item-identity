@@ -102,6 +102,15 @@ def test_gc_reads_permanent_eligibility_evidence(fields, craftable, tradable):
     assert (item.core.craftable, item.core.tradable) == (craftable, tradable)
 
 
+def test_gc_distinguishes_loaner_attributes_from_shared_origin_value():
+    parser = TF2GCParser(NullSchemaProvider())
+    legacy = {**GC_ITEM, "origin": 24}
+    assert parser.parse_item(legacy).to_full_key() == "i1:205;6"
+    for attribute in (2051, 2052):
+        temporary = {**legacy, "attribute": [{"def_index": attribute, "value": 1}]}
+        assert parser.parse_item(temporary).to_full_key() == "i1:205;6;nc;nt"
+
+
 def test_gc_purchased_items_require_crafting_flag_and_schema_capability():
     item = {**GC_ITEM, "origin": 2}
     schema = MemorySchemaProvider(

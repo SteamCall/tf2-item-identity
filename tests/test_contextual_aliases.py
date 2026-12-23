@@ -86,6 +86,101 @@ def test_contextual_resolution_rejects_multiple_catalog_candidates(catalog):
         MarketHashNameParser(restored).parse_item("Sample Finish Sample Launcher (Factory New)")
 
 
+def test_steam_crate_series_disambiguates_catalog_definitions_after_snapshot_roundtrip():
+    catalog = MemorySchemaProvider(
+        schema_items={
+            310: SchemaItem(310, "Sample Munition"),
+            311: SchemaItem(311, "Sample Munition"),
+        },
+        items_game_items={
+            310: ItemsGameItem("First", static_attrs={"set supply crate series": "1"}),
+            311: ItemsGameItem("Second", static_attrs={"set supply crate series": "2"}),
+        },
+    )
+    restored, _ = load_memory_provider_from_snapshot(build_memory_provider_snapshot(catalog))
+    market = MarketHashNameParser(CompositeSchemaProvider([restored]))
+    assert market.parse_item("Sample Munition Series #1").to_full_key() == "i1:310;6;c1"
+    assert market.parse_item("Sample Munition Series #2").to_full_key() == "i1:311;6;c2"
+    with pytest.raises(SchemaLookupError, match="Ambiguous item name"):
+        market.parse_item("Sample Munition Series #3")
+    with pytest.raises(SchemaLookupError, match="Ambiguous item name"):
+        market.parse_item("Sample Munition")
+
+    page = {
+        "assets": [{"assetid": "1", "classid": "8", "instanceid": "0"}],
+        "descriptions": [
+            {"classid": "8", "instanceid": "0", "market_hash_name": "Sample Munition Series #2"}
+        ],
+    }
+    item = SteamInventoryParser(restored).parse_item(page)[0]
+    assert item.to_full_key() == "i1:311;6;c2"
+    assert SKU.to_string(item) == "311;6;c2"
+
+
+def test_crate_series_rejects_competing_catalog_definitions():
+    catalog = MemorySchemaProvider(
+        schema_items={310: SchemaItem(310, "Sample Crate"), 311: SchemaItem(311, "Sample Crate")},
+        items_game_items={
+            310: ItemsGameItem("First", static_attrs={"set supply crate series": "2"}),
+            311: ItemsGameItem("Second", static_attrs={"set supply crate series": "2"}),
+        },
+    )
+    with pytest.raises(SchemaLookupError, match="Ambiguous crate series"):
+        MarketHashNameParser(catalog).parse_item("Sample Crate Series #2")
+
+
+def test_steam_wiki_action_keeps_two_definitions_with_the_same_market_name(catalog):
+    page = {
+        "assets": [
+            {"assetid": "1", "classid": "8", "instanceid": "0"},
+            {"assetid": "2", "classid": "9", "instanceid": "0"},
+        ],
+        "descriptions": [
+            {
+                "classid": classid,
+                "instanceid": "0",
+                "market_hash_name": "Sample Key",
+                "actions": [
+                    {
+                        "name": "Item Wiki Page...",
+                        "link": (
+                            f"https://wiki.teamfortress.com/scripts/itemredirect.php?id={definition}&lang=en_US"
+                        ),
+                    }
+                ],
+            }
+            for classid, definition in (("8", 300), ("9", 301))
+        ],
+    }
+    items = SteamInventoryParser(catalog).parse_item(page)
+    assert [item.to_full_key() for item in items] == ["i1:300;6", "i1:301;6"]
+    assert all(not item.meta.market_definition_alias for item in items)
+
+
+def test_steam_wiki_action_constrains_decorated_definition_before_effect_prefix(catalog):
+    catalog.effects_by_name["sample finish"] = 13
+    catalog.effects_by_name["burning flames"] = 14
+    econ = EconParser(catalog)
+    item = econ.parse_item(
+        {
+            "market_hash_name": "Unusual Sample Finish Sample Launcher (Factory New)",
+            "actions": [
+                {
+                    "name": "Item Wiki Page...",
+                    "link": (
+                        "http://wiki.teamfortress.com/scripts/itemredirect.php?id=100&lang=en_US"
+                    ),
+                }
+            ],
+            "descriptions": [{"value": "★ Unusual Effect: Burning Flames"}],
+        }
+    )
+    assert item.core.defindex == 100
+    assert item.core.paintkit_id == 0
+    assert item.core.wear == 1
+    assert item.core.effect_id == 14
+
+
 def test_unqualified_name_does_not_use_australium_mapping(catalog):
     parser = MarketHashNameParser(catalog)
     with pytest.raises(SchemaLookupError):

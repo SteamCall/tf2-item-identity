@@ -1,10 +1,10 @@
-name: Publish 1.0.0 to PyPI
+name: Publish 1.0.1 to PyPI
 
 on: workflow_dispatch
 
 permissions: {}
 
-concurrency: pypi-1.0.0
+concurrency: pypi-1.0.1
 
 jobs:
   publish:
@@ -12,22 +12,31 @@ jobs:
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
+      actions: read
       contents: read
       id-token: write
     steps:
-      - name: Fetch and verify the release distributions
+      - name: Verify the release commit and the successful main build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: d67fdd72f5de9280ea78eb5d3a7bf2027bebbb23
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/compare/$RELEASE_SHA...$GITHUB_SHA" |
+            jq -e '.merge_base_commit.sha == env.RELEASE_SHA and
+              [.files[].filename] == [".github/workflows/publish-pypi.yml"]'
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&branch=main" |
+            jq -e '.workflow_runs[0].conclusion == "success"'
+      - name: Fetch and verify the tested 1.0.1 distributions
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.0.0" --jq .object.sha)" = \
-            30d4b5ad35cbd58f83be96c8238ec5669d950838
-          gh release download v1.0.0 --repo "$GITHUB_REPOSITORY" --dir dist \
-            --pattern steamcall_tf2_identity-1.0.0-py3-none-any.whl \
-            --pattern steamcall_tf2_identity-1.0.0.tar.gz
+          gh run download 51315299995 --repo "$GITHUB_REPOSITORY" \
+            --name python-distributions --dir dist
           cd dist
+          test "$(find . -mindepth 1 | wc -l)" -eq 2
           sha256sum --check <<'SUMS'
-          8506a02ee9bfbdb587f6d394f3ced4f6d6c1f1dd68c1ca6dcd046264b26ac146  steamcall_tf2_identity-1.0.0-py3-none-any.whl
-          5cf1c0191b59c3488da129ea22a65014240199ff306769bb42d6a4acf40be0b6  steamcall_tf2_identity-1.0.0.tar.gz
+          42035752d7ee59539bc5cf2dd19a0763be177f2d643bc0430c388119ff385c39  steamcall_tf2_identity-1.0.1-py3-none-any.whl
+          841ffb3e707135edc8d0f7c48de1766d92b4d1ae1ef4d31699efe49e27bff239  steamcall_tf2_identity-1.0.1.tar.gz
           SUMS
       - name: Publish the verified distributions
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

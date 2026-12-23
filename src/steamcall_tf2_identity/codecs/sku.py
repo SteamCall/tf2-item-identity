@@ -14,6 +14,7 @@ from ._reader import read
 class SKUProjection:
     sku: str
     omitted_fields: tuple[str, ...]
+    inferred_fields: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

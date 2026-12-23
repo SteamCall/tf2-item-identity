@@ -3,13 +3,13 @@
 Turn TF2 items into stable strings, compare variants and see what a SKU leaves out.
 Python 3.12+, typed, MIT, zero runtime dependencies. Works offline without an API key.
 
-**Version 1.0.0** | [v1 compatibility](docs/compatibility.md) | [IIK v1 reference](docs/iik-v1.md) | [Integration guide](docs/integration.md) | [Contributing](CONTRIBUTING.md)
+**Version 1.0.1** | [v1 compatibility](docs/compatibility.md) | [IIK v1 reference](docs/iik-v1.md) | [Integration guide](docs/integration.md) | [Contributing](CONTRIBUTING.md)
 
 ## Your first item
 
-Supported stable interpreters are Python 3.12, 3.13 and 3.14. Use the reviewed wheel
-from your private build artifacts. To install it offline in a virtual environment, run
-`python -m pip install --no-index --no-deps steamcall_tf2_identity-1.0.0-py3-none-any.whl`.
+Supported stable interpreters are Python 3.12, 3.13 and 3.14. Install the package with
+`python -m pip install steamcall-tf2-identity==1.0.1`. For an offline installation, run
+`python -m pip install --no-index --no-deps steamcall_tf2_identity-1.0.1-py3-none-any.whl`.
 From a local checkout, build with `python -m build` and run the [quickstart](examples/quickstart.py).
 
 ```python

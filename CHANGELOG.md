@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.1
+
+- Add `EconParser.project_market_sku` for reviewed Killstreak Kits, Fabricators and Chemistry
+  Sets. The market SKU records inferred fields and reports omitted recipe inputs and effects.
+- Add `EconParser.project_fabricator_sku` for 27 reviewed weapon names at each of the
+  Specialized and Professional Killstreak tiers. The market SKU reports its inferred target
+  and fields omitted from the source record.
+- Use verified target-specific chemistry set outputs when the Steam recipe output agrees.
+- Use definitions reported by Steam's Item Wiki Page action in Econ and Inventory descriptions.
+  Preserve supported name traits using the reported definition when the catalog agrees.
+- Recognize the source's Festivized, loaner and non-economy markers. Read crate series only from
+  dedicated series lines or catalog evidence.
+- Document how integrations handle conflicting Loaner observations and per-asset trade checks.
+- Resolve ambiguous Steam crate names when exactly one catalog definition has the reported series.
+  Missing and competing series mappings stay unresolved.
+
 ## 1.0.0
 
 - Stabilize the typed Python API, the i1 wire format and the `tf2_variant@1` projection.

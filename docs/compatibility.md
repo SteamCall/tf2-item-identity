@@ -34,6 +34,18 @@ else:
     raise AssertionError("an IIK alone does not identify an asset")
 ```
 
+## Upgrade from 1.0.0
+
+Replay Steam Inventory and Econ records with the same schema to compare Wiki definitions,
+crate series, recipe outputs and eligibility. Review any conflicts between official Loaner
+restrictions and trade flags before using those records for trades.
+
+The optional [market SKU projections](integration.md#project-a-killstreak-kit-fabricator-to-a-market-sku)
+can provide a price lookup when the exact parser rejects an ambiguous target. For example,
+the name Bat can refer to definitions 0 and 190. The market convention for a Killstreak
+Bat Kit selects 190. Keep the SKU and its `inferred_fields` and `omitted_fields` together.
+Decoding that SKU preserves the inferred target and cannot recover omitted recipe inputs.
+
 ## Upgrade from 0.2.0rc1
 
 1. Replay [portable vectors](../spec/vectors.json) and a permitted sample of source records.
